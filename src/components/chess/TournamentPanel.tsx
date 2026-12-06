@@ -13,7 +13,7 @@ import type { UserProfile } from "@/hooks/useAuth";
 type Tournament = {
   id: string; title: string; hostId: string; hostName: string; mode: GameModeId;
   timeControl: string; playerLimit: number; status: "registration" | "active" | "finished";
-  currentRound: number; rounds: Match[][]; championId?: string; championName?: string;
+  currentRound: number; rounds: Match[][]; championId?: string; championName?: string; hintsDisabled?: boolean;
   createdAt?: Timestamp;
 };
 type Player = { id: string; name: string; avatarUrl?: string | null; status: "active" | "eliminated" | "winner"; wins: number; losses: number; joinedAt?: Timestamp };
@@ -28,6 +28,7 @@ export function TournamentPanel({ userId, profile, signedIn, onEnterRoom }: { us
   const [mode, setMode] = useState<GameModeId>("blitz");
   const [timeControl, setTimeControl] = useState("5+0");
   const [playerLimit, setPlayerLimit] = useState(8);
+  const [hintsDisabled, setHintsDisabled] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
 
   useEffect(() => {
@@ -63,14 +64,14 @@ export function TournamentPanel({ userId, profile, signedIn, onEnterRoom }: { us
       const ref = await addDoc(collection(db, "tournaments"), {
         title: title.trim().slice(0, 48), hostId: userId, hostName: profile.display_name,
         mode, timeControl: selectedPreset?.id ?? timeControl, playerLimit,
-        status: "registration", currentRound: 0, rounds: [], createdAt: serverTimestamp(),
+        status: "registration", currentRound: 0, rounds: [], hintsDisabled, createdAt: serverTimestamp(),
       });
       await setDoc(doc(db, "tournaments", ref.id, "players", userId), {
         name: profile.display_name, avatarUrl: profile.avatar_url, status: "active", wins: 0, losses: 0, joinedAt: serverTimestamp(),
       });
       setTitle(""); setShowCreate(false);
       toast.success("Tournament created. Share it so players can join.");
-      setSelected({ id: ref.id, title: title.trim(), hostId: userId, hostName: profile.display_name, mode, timeControl: selectedPreset?.id ?? timeControl, playerLimit, status: "registration", currentRound: 0, rounds: [] });
+      setSelected({ id: ref.id, title: title.trim(), hostId: userId, hostName: profile.display_name, mode, timeControl: selectedPreset?.id ?? timeControl, playerLimit, status: "registration", currentRound: 0, rounds: [], hintsDisabled });
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not create tournament."); }
     finally { setBusy(false); }
   }
@@ -122,7 +123,7 @@ export function TournamentPanel({ userId, profile, signedIn, onEnterRoom }: { us
           white_player_id: userId, white_name: profile.display_name, white_elo: elo, white_country: profile.country,
           black_player_id: null, black_name: "", black_elo: 100, black_country: "",
           initial_fen: fen, current_fen: fen, moves: [], white_time_ms: preset.baseMs, black_time_ms: preset.baseMs,
-          white_checks: 0, black_checks: 0, winner: null, result_reason: null,
+          white_checks: 0, black_checks: 0, hints_disabled: Boolean(t.hintsDisabled), winner: null, result_reason: null,
           created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
         });
         const game = { id:ref.id, room_code:roomCode, mode:t.mode, time_control:preset.id, status:"waiting", white_player_id:userId, white_name:profile.display_name, white_elo:elo, white_country:profile.country, black_player_id:null, black_name:"", black_elo:100, black_country:"", initial_fen:fen, current_fen:fen, moves:[], white_time_ms:preset.baseMs, black_time_ms:preset.baseMs, white_checks:0, black_checks:0, winner:null, result_reason:null } as MultiplayerGameRow;
@@ -192,11 +193,13 @@ export function TournamentPanel({ userId, profile, signedIn, onEnterRoom }: { us
       <h2 className="text-xl font-black">Create a tournament</h2>
       <input value={title} onChange={e => setTitle(e.target.value)} maxLength={48} placeholder="Tournament name" className="w-full rounded-xl border border-border bg-background px-3 py-3"/>
       <div className="grid grid-cols-2 gap-3"><label className="text-sm font-semibold">Game mode<select value={mode} onChange={e => { const next=e.target.value as GameModeId; setMode(next); setTimeControl(GAME_MODES.find(m=>m.id===next)?.presets[0]?.id ?? "5+0"); }} className="mt-1 w-full rounded-lg border border-border bg-background p-2">{GAME_MODES.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label><label className="text-sm font-semibold">Time control<select value={selectedPreset?.id ?? timeControl} onChange={e=>setTimeControl(e.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background p-2">{presets.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label></div>
+      <label className="flex items-center gap-3 rounded-xl border border-border p-3 text-sm font-semibold"><input type="checkbox" checked={hintsDisabled} onChange={e=>setHintsDisabled(e.target.checked)} className="h-4 w-4 accent-primary"/> Disable hints for all tournament matches</label>
       <label className="block text-sm font-semibold">Player limit<select value={playerLimit} onChange={e=>setPlayerLimit(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-border bg-background p-2">{[4,8,16,32,64].map(n=><option key={n} value={n}>{n} players</option>)}</select></label>
       <div className="flex gap-2"><button disabled={busy} onClick={()=>void createTournament()} className="flex-1 rounded-xl bg-primary py-3 font-bold text-primary-foreground disabled:opacity-50">{busy?"Creating…":"Create tournament"}</button><button onClick={()=>setShowCreate(false)} className="rounded-xl border border-border px-4">Cancel</button></div>
     </section>}
     {selected && <section className="space-y-4 rounded-2xl border border-primary/30 bg-card p-4">
       <div className="flex items-start justify-between gap-2"><div><p className="text-xs font-bold uppercase tracking-widest text-primary">{selected.status} · {selected.mode}</p><h2 className="text-2xl font-black">{selected.title}</h2><p className="text-xs text-muted-foreground">Hosted by {selected.hostName} · {selected.timeControl} · {players.length}/{selected.playerLimit} players</p></div><button onClick={()=>setSelected(null)} className="text-sm font-bold text-muted-foreground">Close</button></div>
+      {selected.hostId===userId && <label className="flex items-center gap-3 rounded-xl border border-border p-3 text-sm font-semibold"><input type="checkbox" checked={Boolean(selected.hintsDisabled)} disabled={busy} onChange={e=>{const value=e.target.checked;setBusy(true);void updateDoc(doc(db,"tournaments",selected.id),{hintsDisabled:value}).then(()=>{setSelected(current=>current?{...current,hintsDisabled:value}:current);toast.success(value?"Hints disabled for tournament matches.":"Hints enabled for tournament matches.");}).catch(error=>toast.error(error instanceof Error?error.message:"Could not update hint setting.")).finally(()=>setBusy(false));}} className="h-4 w-4 accent-primary"/> Disable hints in tournament games</label>}
       {selected.status==="registration" && <div className="flex flex-wrap gap-2">{!mine && <button disabled={busy||players.length>=selected.playerLimit} onClick={()=>void joinTournament(selected)} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground disabled:opacity-50">Join tournament</button>}{selected.hostId===userId && <button disabled={busy||players.length<2} onClick={()=>void startTournament(selected)} className="rounded-xl border border-primary px-4 py-2 font-bold text-primary">Start tournament</button>}</div>}
       {selected.status!=="registration" && <div className="space-y-3"><h3 className="font-black">Bracket</h3>{selected.rounds.map((round,i)=><div key={i} className="space-y-2"><p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Round {i+1}</p>{round.map(match=><div key={match.id} className="rounded-xl border border-border bg-background p-3"><div className="flex items-center justify-between gap-2 text-sm"><span className={match.winnerId===match.playerA?"font-black text-primary":"font-semibold"}>{match.playerAName}</span><span className="text-xs text-muted-foreground">VS</span><span className={match.winnerId===match.playerB?"font-black text-primary":"font-semibold"}>{match.playerBName}</span></div>{match.status==="pending" && match.playerB && (userId===match.playerA||userId===match.playerB) && <button disabled={busy} onClick={()=>void openMatch(selected,match)} className="mt-2 w-full rounded-lg border border-primary px-3 py-2 text-xs font-bold text-primary">{userId===match.playerA?"Create / open match room":"Join match room"}</button>}{match.status==="pending" && selected.hostId===userId && <div className="mt-2 flex gap-2"><button disabled={busy} onClick={()=>void reportWinner(selected,match,match.playerA)} className="flex-1 rounded-lg bg-primary/15 p-2 text-xs font-bold">Winner: {match.playerAName}</button>{match.playerB && <button disabled={busy} onClick={()=>void reportWinner(selected,match,match.playerB!)} className="flex-1 rounded-lg bg-primary/15 p-2 text-xs font-bold">Winner: {match.playerBName}</button>}</div>}{match.status==="completed"&&<p className="mt-2 text-xs font-bold text-primary">Winner: {match.winnerId===match.playerA?match.playerAName:match.playerBName}</p>}</div>)}</div>)}</div>}
       {selected.championName && <div className="rounded-xl bg-primary/10 p-4 text-center"><Trophy className="mx-auto h-8 w-8 text-primary"/><p className="mt-2 text-xs font-bold uppercase tracking-widest">Tournament champion</p><p className="text-2xl font-black">{selected.championName}</p></div>}
