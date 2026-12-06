@@ -7,6 +7,38 @@ service cloud.firestore {
         request.auth.token.firebase.sign_in_provider != "anonymous";
     }
 
+
+    function moderator() {
+      return signedIn() && (request.auth.token.admin == true || request.auth.token.moderator == true);
+    }
+
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.targetUid is string
+        && request.resource.data.targetUid != request.auth.uid
+        && request.resource.data.category in ["harassment", "cheating", "hate", "inappropriate", "spam", "other"]
+        && request.resource.data.details is string
+        && request.resource.data.details.size() <= 500
+        && request.resource.data.status == "open";
+      allow read: if moderator() || (signedIn() && resource.data.reporterUid == request.auth.uid);
+      allow update: if moderator()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "reviewedBy", "reviewedAt"])
+        && request.resource.data.status in ["reviewing", "resolved", "dismissed"]
+        && request.resource.data.reviewedBy == request.auth.uid;
+      allow delete: if false;
+    }
+
+    match /user_blocks/{blockId} {
+      allow read: if signedIn() && (resource == null || resource.data.ownerUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.blockedUid is string
+        && request.resource.data.blockedUid != request.auth.uid;
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
     match /profiles/{uid} {
       allow read: if signedIn();
       allow create, update: if signedIn() && request.auth.uid == uid;
@@ -19,7 +51,8 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.white_player_id == request.auth.uid
         && request.resource.data.black_player_id == null
-        && request.resource.data.status == "waiting";
+        && request.resource.data.status == "waiting"
+        && (!("invited_player_id" in request.resource.data) || request.resource.data.invited_player_id != request.auth.uid);
 
       allow update: if signedIn() && (
         (
@@ -35,6 +68,7 @@ service cloud.firestore {
         (
           resource.data.status == "waiting" &&
           resource.data.black_player_id == null &&
+          (!("invited_player_id" in resource.data) || resource.data.invited_player_id == request.auth.uid) &&
           request.resource.data.black_player_id == request.auth.uid &&
           request.resource.data.white_player_id == resource.data.white_player_id &&
           request.resource.data.status == "active"
@@ -42,6 +76,60 @@ service cloud.firestore {
       );
 
       allow delete: if false;
+    }
+
+    match /tournaments/{tournamentId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.hostId == request.auth.uid
+        && request.resource.data.status == "registration"
+        && request.resource.data.playerLimit in [4, 8, 16, 32, 64]
+        && request.resource.data.rounds is list;
+      allow update: if signedIn()
+        && resource.data.hostId == request.auth.uid
+        && request.resource.data.hostId == resource.data.hostId
+        && request.resource.data.playerLimit == resource.data.playerLimit
+        && request.resource.data.mode == resource.data.mode;
+      allow delete: if false;
+
+      match /players/{playerId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.auth.uid == playerId
+          && get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.status == "registration"
+          && request.resource.data.status == "active";
+        allow update: if signedIn()
+          && get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.hostId == request.auth.uid;
+        allow delete: if false;
+      }
+    }
+
+    match /friend_requests/{requestId} {
+      allow create: if signedIn()
+        && request.resource.data.from_uid == request.auth.uid
+        && request.resource.data.to_uid is string
+        && request.resource.data.to_uid != request.auth.uid
+        && request.resource.data.status == "pending";
+      allow read: if signedIn()
+        && (resource.data.from_uid == request.auth.uid || resource.data.to_uid == request.auth.uid);
+      allow update: if signedIn()
+        && resource.data.to_uid == request.auth.uid
+        && request.resource.data.from_uid == resource.data.from_uid
+        && request.resource.data.to_uid == resource.data.to_uid
+        && request.resource.data.status in ["accepted", "rejected"];
+      allow delete: if false;
+    }
+
+    match /friends/{friendId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn()
+        && request.auth.uid in request.resource.data.members
+        && request.resource.data.members.size() == 2
+        && request.resource.data.request_id is string
+        && exists(/databases/$(database)/documents/friend_requests/$(request.resource.data.request_id))
+        && get(/databases/$(database)/documents/friend_requests/$(request.resource.data.request_id)).data.to_uid == request.auth.uid
+        && get(/databases/$(database)/documents/friend_requests/$(request.resource.data.request_id)).data.from_uid in request.resource.data.members;
+      allow update, delete: if false;
     }
   }
 }

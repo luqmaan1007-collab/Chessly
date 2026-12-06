@@ -177,13 +177,10 @@
   display: none !important;
 }
 
-@keyframes piece-square-pop { 0% { filter: brightness(1.45); transform: scale(.94); } 55% { filter: brightness(1.15); transform: scale(1.035); } 100% { filter: brightness(1); transform: scale(1); } }
-.animate-piece-square { animation: piece-square-pop 220ms ease-out; }
-
 
 @keyframes piece-arrive { 0% { opacity: .7; transform: translateY(-7%) scale(.82); } 65% { opacity: 1; transform: translateY(1%) scale(1.04); } 100% { transform: translateY(0) scale(1); } }
 .animate-piece-arrive { animation: piece-arrive 145ms cubic-bezier(.2,.8,.2,1); will-change: transform; }
-@media (prefers-reduced-motion: reduce) { .animate-piece-arrive, .animate-piece-square { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .animate-piece-arrive { animation: none !important; } }
 
 
 /* Chessly's independent visual language: ink, porcelain and persimmon. */
@@ -225,4 +222,132 @@ body { background-image: radial-gradient(ellipse at 12% 0%, oklch(0.93 0.035 45 
 .chessly-bottom-nav { border-top:1px solid #e1d8ce;background:#fbf8f2f2; }
 .chessly-bottom-nav button { transition:color .15s,background .15s; }
 .chessly-bottom-nav button:active { background:#f3e5dc; }
+@media (max-width:420px) { .chessly-hero { padding:20px; } .chessly-hero-art { flex-basis:82px;width:82px;height:108px; } .chessly-hero-art span { font-size:55px; } }
+
+
+/* Chessly green edition — dark forest by default, with a selectable light theme. */
+:root {
+  color-scheme: light;
+  --background: oklch(0.975 0.012 145);
+  --foreground: oklch(0.22 0.035 155);
+  --card: oklch(0.995 0.006 145);
+  --card-foreground: oklch(0.22 0.035 155);
+  --popover: oklch(0.995 0.006 145);
+  --popover-foreground: oklch(0.22 0.035 155);
+  --primary: oklch(0.59 0.13 148);
+  --primary-foreground: oklch(0.99 0.006 145);
+  --secondary: oklch(0.925 0.025 145);
+  --secondary-foreground: oklch(0.25 0.04 155);
+  --muted: oklch(0.94 0.018 145);
+  --muted-foreground: oklch(0.48 0.035 155);
+  --accent: oklch(0.90 0.045 145);
+  --accent-foreground: oklch(0.23 0.045 155);
+  --border: oklch(0.87 0.025 145);
+  --input: oklch(0.90 0.02 145);
+  --ring: oklch(0.59 0.13 148);
+  --board-light: oklch(0.94 0.035 115);
+  --board-dark: oklch(0.66 0.10 148);
+  --board-highlight: oklch(0.86 0.15 95);
+  --board-hint: oklch(0.73 0.12 205);
+  --sidebar: oklch(0.95 0.018 145);
+  --sidebar-foreground: oklch(0.22 0.035 155);
+  --sidebar-primary: oklch(0.59 0.13 148);
+  --sidebar-primary-foreground: oklch(0.99 0.006 145);
+  --sidebar-accent: oklch(0.90 0.045 145);
+  --sidebar-accent-foreground: oklch(0.23 0.045 155);
+  --sidebar-border: oklch(0.87 0.025 145);
+  --sidebar-ring: oklch(0.59 0.13 148);
+  --gold: oklch(0.78 0.13 82);
+  --gold-foreground: oklch(0.22 0.035 155);
+}
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.16 0.025 155);
+  --foreground: oklch(0.94 0.018 145);
+  --card: oklch(0.205 0.03 155);
+  --card-foreground: oklch(0.94 0.018 145);
+  --popover: oklch(0.22 0.03 155);
+  --popover-foreground: oklch(0.94 0.018 145);
+  --primary: oklch(0.72 0.14 148);
+  --primary-foreground: oklch(0.17 0.03 155);
+  --secondary: oklch(0.255 0.035 155);
+  --secondary-foreground: oklch(0.91 0.02 145);
+  --muted: oklch(0.245 0.03 155);
+  --muted-foreground: oklch(0.70 0.025 150);
+  --accent: oklch(0.30 0.05 150);
+  --accent-foreground: oklch(0.94 0.018 145);
+  --border: oklch(0.34 0.035 155);
+  --input: oklch(0.29 0.03 155);
+  --ring: oklch(0.72 0.14 148);
+  --board-light: oklch(0.82 0.045 120);
+  --board-dark: oklch(0.43 0.10 150);
+  --board-highlight: oklch(0.86 0.15 95);
+  --board-hint: oklch(0.73 0.12 205);
+  --sidebar: oklch(0.18 0.028 155);
+  --sidebar-foreground: oklch(0.94 0.018 145);
+  --sidebar-primary: oklch(0.72 0.14 148);
+  --sidebar-primary-foreground: oklch(0.17 0.03 155);
+  --sidebar-accent: oklch(0.27 0.04 155);
+  --sidebar-accent-foreground: oklch(0.94 0.018 145);
+  --sidebar-border: oklch(0.34 0.035 155);
+  --sidebar-ring: oklch(0.72 0.14 148);
+  --gold: oklch(0.80 0.13 82);
+  --gold-foreground: oklch(0.20 0.03 155);
+}
+body {
+  background-image: radial-gradient(ellipse at 10% 0%, oklch(0.91 0.045 145 / .35), transparent 42%);
+}
+.dark body {
+  background-image: radial-gradient(ellipse at 10% 0%, oklch(0.30 0.07 150 / .32), transparent 44%);
+}
+.chessly-header {
+  background: color-mix(in oklch, var(--background) 92%, transparent);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 3px 16px oklch(0.10 0.03 150 / .10);
+}
+.chessly-mark { background:#244b39;color:#f5fff7;box-shadow:4px 4px 0 #9bc9a8; }
+.chessly-mark span { color:#b6e0bd;text-shadow:0 1px #244b39; }
+.chessly-hero {
+  border-color:#315f43;
+  background:linear-gradient(112deg,#183b2b 0%,#24563a 68%,#34734b 100%);
+  box-shadow:0 18px 42px #102d1e30;
+}
+.chessly-hero:after { border-color:#ffffff26;box-shadow:0 0 0 28px #ffffff0a,0 0 0 58px #ffffff08; }
+.chessly-hero-art { background:linear-gradient(145deg,#d9f0d7,#9dc9a5);color:#244b39;border-color:#ffffff70; }
+.chessly-cta { background:#d6f0d5;color:#204632; }
+.chessly-cta:hover { background:#e8f8e6; }
+.chessly-chip { border-color:#ffffff38;background:#ffffff14;color:#f2fff3; }
+.chessly-feature {
+  border-color:var(--border);
+  box-shadow:0 8px 24px oklch(0.10 0.03 150 / .10);
+}
+.chessly-feature:hover { border-color:#78a984;box-shadow:0 14px 28px oklch(0.10 0.03 150 / .18); }
+.chessly-feature-puzzle { background:linear-gradient(145deg,#d8eed7,#eef7e9);color:#234735;border-color:#c5e0c8; }
+.chessly-feature-learn { background:linear-gradient(145deg,#dcebe5,#f0f7f2);color:#234735;border-color:#c9ded2; }
+.chessly-feature span { color:#315d43; }
+.dark .chessly-feature-puzzle { background:linear-gradient(145deg,#234b35,#1c382b);color:#e4f4e5;border-color:#386347; }
+.dark .chessly-feature-learn { background:linear-gradient(145deg,#253f35,#1d3029);color:#e4f4e5;border-color:#385848; }
+.dark .chessly-feature span { color:#b9d8bf; }
+.chessly-match-card {
+  background:var(--card);
+  color:var(--card-foreground);
+  box-shadow:0 8px 24px oklch(0.10 0.03 150 / .10);
+}
+.chessly-match-card:hover { border-color:#77a984; }
+.chessly-panel { box-shadow:0 8px 24px oklch(0.10 0.03 150 / .08); }
+.chessly-bottom-nav {
+  border-top:1px solid var(--border);
+  background:color-mix(in oklch,var(--background) 94%,transparent);
+}
+.chessly-bottom-nav button { transition:color .15s,background .15s; }
+.chessly-bottom-nav button:active { background:var(--accent); }
+.chessly-theme-toggle { color:var(--foreground);background:var(--card); }
+.chessly-theme-toggle:hover { background:var(--accent);color:var(--accent-foreground); }
+.chessly-desktop-nav button {
+  border-radius:999px;padding:9px 13px;font-size:13px;font-weight:750;
+  color:var(--muted-foreground);transition:background .15s,color .15s;
+}
+.chessly-desktop-nav button:hover { background:var(--accent);color:var(--foreground); }
+.chessly-desktop-nav button[aria-current="page"] { background:var(--accent);color:var(--foreground); }
+@media (max-width:767px) { .chessly-desktop-nav { display:none; } }
 @media (max-width:420px) { .chessly-hero { padding:20px; } .chessly-hero-art { flex-basis:82px;width:82px;height:108px; } .chessly-hero-art span { font-size:55px; } }

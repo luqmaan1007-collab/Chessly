@@ -1,13 +1,18 @@
 import { getApps, initializeApp } from "firebase/app";
 import type { Auth, User } from "firebase/auth";
+import { Capacitor } from "@capacitor/core";
+import { SocialLogin } from "@capgo/capacitor-social-login";
 import {
   browserLocalPersistence,
+  GoogleAuthProvider,
   getAuth,
   isSignInWithEmailLink,
   onAuthStateChanged,
   sendSignInLinkToEmail,
   setPersistence,
   signInWithEmailLink,
+  signInWithCredential,
+  signInWithPopup,
   signOut,
 } from "firebase/auth";
 
@@ -23,6 +28,7 @@ const firebaseConfig = {
 };
 
 let authInstance: Auth | null = null;
+let socialLoginInitialization: Promise<void> | null = null;
 
 function getClientAuth(): Auth {
   if (typeof window === "undefined") {
@@ -37,6 +43,36 @@ function getClientAuth(): Auth {
 
 export const EMAIL_STORAGE_KEY = "chessly_email_for_signin";
 
+export async function signInWithGoogleFirebase(): Promise<void> {
+  const auth = getClientAuth();
+  await setPersistence(auth, browserLocalPersistence);
+
+  if (Capacitor.isNativePlatform()) {
+    if (!socialLoginInitialization) {
+      socialLoginInitialization = SocialLogin.initialize({
+        google: {
+          webClientId: import.meta.env["VITE_GOOGLE_WEB_CLIENT_ID"] || "955664702668-nnelbppva8sbfmre9i3e3u0e3hn8lkat.apps.googleusercontent.com",
+          mode: "online",
+        },
+      }).then(() => undefined);
+    }
+    await socialLoginInitialization;
+    const response = await SocialLogin.login({ provider: "google", options: {} });
+    const googleResult = response.result as { responseType?: string; idToken?: string };
+    if (googleResult.responseType !== "online" || !googleResult.idToken) {
+      throw new Error("Google did not return an ID token. Verify the Android package name and signing SHA-1 in Google Cloud Console.");
+    }
+    const credential = GoogleAuthProvider.credential(googleResult.idToken);
+    await signInWithCredential(auth, credential);
+    return;
+  }
+
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  await signInWithPopup(auth, provider);
+}
+
+
 export async function initializeFirebaseAuth(): Promise<void> {
   await setPersistence(getClientAuth(), browserLocalPersistence);
 }
@@ -47,12 +83,23 @@ export async function sendEmailSignInLink(email: string): Promise<{ success: tru
     throw new Error("Enter a valid email address.");
   }
 
-  const configuredContinueUrl = import.meta.env["VITE_FIREBASE_CONTINUE_URL"];
-  const isLocalWebView = window.location.hostname === "localhost";
-  const continueUrl = configuredContinueUrl ||
-    (isLocalWebView
-      ? `https://${projectId}.firebaseapp.com/finishSignUp`
-      : `${window.location.origin}/finishSignUp`);
+  const configuredContinueUrl = import.meta.env["VITE_FIREBASE_CONTINUE_URL"]?.trim();
+  const fallbackHost = firebaseConfig.authDomain || `${projectId}.firebaseapp.com`;
+  let continueUrl = `https://${fallbackHost}/finishSignUp`;
+
+  if (configuredContinueUrl) {
+    try {
+      const candidate = new URL(
+        configuredContinueUrl.includes("://") ? configuredContinueUrl : `https://${configuredContinueUrl}`,
+      );
+      if (candidate.protocol !== "https:" || !candidate.hostname) {
+        throw new Error("The Firebase continue URL must be a complete HTTPS URL with a hostname.");
+      }
+      continueUrl = candidate.toString();
+    } catch {
+      throw new Error("VITE_FIREBASE_CONTINUE_URL must be a full HTTPS URL, for example https://chey-c2f06.firebaseapp.com/finishSignUp. Add its hostname to Firebase Authentication → Settings → Authorized domains.");
+    }
+  }
 
   await sendSignInLinkToEmail(getClientAuth(), normalizedEmail, {
     url: continueUrl,
@@ -60,6 +107,7 @@ export async function sendEmailSignInLink(email: string): Promise<{ success: tru
     android: {
       packageName: "com.chessly.app",
       installApp: false,
+      minimumVersion: "1",
     },
   });
 

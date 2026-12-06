@@ -1,4 +1,5 @@
 import { Chess, type Move, type PieceSymbol } from "chess.js";
+import { createChess } from "@/lib/chess/game";
 
 export interface EngineProfile {
   id: string;
@@ -287,9 +288,10 @@ export function computeBestMove(
     aggression?: number;
     positionalWeight?: number;
     blunderRate?: number;
+    chess960?: boolean;
   }
 ): EngineMoveResult | null {
-  const chess = new Chess(fen);
+  const chess = createChess(fen, Boolean(options.chess960));
   const moves = orderMoves(chess.moves({ verbose: true }));
   if (moves.length === 0) return null;
 
@@ -341,12 +343,12 @@ export function analyzeMoveForCoach(
   fenAfter: string,
   playedSan: string,
   playerColor: "w" | "b",
-  searchDepth = 2
+  searchDepth = 2,
+  chess960 = false
 ): CoachFeedback {
-  const before = new Chess(fenBefore);
-  const after = new Chess(fenAfter);
+  const after = createChess(fenAfter, chess960);
 
-  const bestBefore = computeBestMove(fenBefore, { depth: searchDepth });
+  const bestBefore = computeBestMove(fenBefore, { depth: searchDepth, chess960 });
   const evalAfter = evaluateBoard(after);
   const bestScore = bestBefore?.score ?? evalAfter;
 

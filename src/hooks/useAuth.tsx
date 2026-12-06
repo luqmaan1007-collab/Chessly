@@ -11,6 +11,7 @@ import {
   logoutFirebase,
   observeFirebaseUser,
   sendEmailSignInLink,
+  signInWithGoogleFirebase,
 } from "../firebase-auth.ts";
 
 export interface UserProfile {
@@ -46,6 +47,7 @@ interface AuthContextValue {
   emailLinkPending: boolean;
   signUp: (params: { email: string; displayName: string; country: string; avatarUrl?: string | null }) => Promise<{ error: string | null; needsConfirmation: boolean }>;
   signIn: (email: string) => Promise<{ error: string | null }>;
+  signInWithGoogle: () => Promise<{ error: string | null }>;
   completeEmailSignIn: (email: string) => Promise<{ error: string | null }>;
   continueAsGuest: () => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
@@ -143,7 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                   ? pending.displayName || firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "Chess Player"
                   : firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "Chess Player",
                 country: pending.email?.toLowerCase() === firebaseUser.email?.toLowerCase() ? pending.country || "SE" : "SE",
-                avatar_url: pending.email?.toLowerCase() === firebaseUser.email?.toLowerCase() ? pending.avatarUrl || null : null,
+                avatar_url: pending.email?.toLowerCase() === firebaseUser.email?.toLowerCase() ? pending.avatarUrl || null : firebaseUser.photoURL || null,
               };
           saveProfile(next, key);
           setProfile(next);
@@ -183,6 +185,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await sendEmailSignInLink(email);
       return { error: null };
     } catch (error) {
+      return { error: getErrorMessage(error) };
+    }
+  };
+
+  const signInWithGoogle: AuthContextValue["signInWithGoogle"] = async () => {
+    try {
+      localStorage.removeItem(PENDING_SIGNUP_KEY);
+      await signInWithGoogleFirebase();
+      return { error: null };
+    } catch (error) {
+      const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+      if (code.includes("SIGN_IN_CANCELED") || code.includes("popup-closed-by-user")) {
+        return { error: null };
+      }
       return { error: getErrorMessage(error) };
     }
   };
@@ -269,7 +285,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={{
-      user, isGuest, profile, loading, emailLinkPending, signUp, signIn, completeEmailSignIn,
+      user, isGuest, profile, loading, emailLinkPending, signUp, signIn, signInWithGoogle, completeEmailSignIn,
       continueAsGuest, signOut, updateProfile, recordGameResult, refreshProfile,
     }}>
       {children}

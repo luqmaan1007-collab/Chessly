@@ -1,3 +1,5 @@
+import { generateChess960Fen } from "@/lib/chess/game";
+
 export type GameModeId =
   | "bullet"
   | "blitz"
@@ -121,34 +123,7 @@ export function getGameMode(id: GameModeId): GameModeConfig {
  * - King strictly between the two rooks
  */
 export function generateFischerRandomFen(): string {
-  const backRank: string[] = Array(8).fill("");
-  const lightSquares = [1, 3, 5, 7];
-  const darkSquares = [0, 2, 4, 6];
-
-  const b1 = lightSquares[Math.floor(Math.random() * lightSquares.length)]!;
-  const b2 = darkSquares[Math.floor(Math.random() * darkSquares.length)]!;
-  backRank[b1] = "b";
-  backRank[b2] = "b";
-
-  const emptyIndices = () => backRank.map((v, i) => (v === "" ? i : -1)).filter((i) => i !== -1);
-
-  const qPool = emptyIndices();
-  backRank[qPool[Math.floor(Math.random() * qPool.length)]!] = "q";
-
-  const n1Pool = emptyIndices();
-  backRank[n1Pool[Math.floor(Math.random() * n1Pool.length)]!] = "n";
-
-  const n2Pool = emptyIndices();
-  backRank[n2Pool[Math.floor(Math.random() * n2Pool.length)]!] = "n";
-
-  const remaining = emptyIndices();
-  backRank[remaining[0]!] = "r";
-  backRank[remaining[1]!] = "k";
-  backRank[remaining[2]!] = "r";
-
-  const blackRank = backRank.join("");
-  const whiteRank = blackRank.toUpperCase();
-  return `${blackRank}/pppppppp/8/8/8/8/PPPPPPPP/${whiteRank} w - - 0 1`;
+  return generateChess960Fen();
 }
 
 export function getInitialFenForMode(mode: GameModeId): string {
