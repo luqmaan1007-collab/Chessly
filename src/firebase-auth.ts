@@ -47,12 +47,23 @@ export async function sendEmailSignInLink(email: string): Promise<{ success: tru
     throw new Error("Enter a valid email address.");
   }
 
-  const configuredContinueUrl = import.meta.env["VITE_FIREBASE_CONTINUE_URL"];
-  const isLocalWebView = window.location.hostname === "localhost";
-  const continueUrl = configuredContinueUrl ||
-    (isLocalWebView
-      ? `https://${projectId}.firebaseapp.com/finishSignUp`
-      : `${window.location.origin}/finishSignUp`);
+  const configuredContinueUrl = import.meta.env["VITE_FIREBASE_CONTINUE_URL"]?.trim();
+  const fallbackHost = firebaseConfig.authDomain || `${projectId}.firebaseapp.com`;
+  let continueUrl = `https://${fallbackHost}/finishSignUp`;
+
+  if (configuredContinueUrl) {
+    try {
+      const candidate = new URL(
+        configuredContinueUrl.includes("://") ? configuredContinueUrl : `https://${configuredContinueUrl}`,
+      );
+      if (candidate.protocol !== "https:" || !candidate.hostname) {
+        throw new Error("The Firebase continue URL must be a complete HTTPS URL with a hostname.");
+      }
+      continueUrl = candidate.toString();
+    } catch {
+      throw new Error("VITE_FIREBASE_CONTINUE_URL must be a full HTTPS URL, for example https://chey-c2f06.firebaseapp.com/finishSignUp. Add its hostname to Firebase Authentication → Settings → Authorized domains.");
+    }
+  }
 
   await sendSignInLinkToEmail(getClientAuth(), normalizedEmail, {
     url: continueUrl,
@@ -60,6 +71,7 @@ export async function sendEmailSignInLink(email: string): Promise<{ success: tru
     android: {
       packageName: "com.chessly.app",
       installApp: false,
+      minimumVersion: "1",
     },
   });
 
