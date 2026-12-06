@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 const manifestPath = "android/app/src/main/AndroidManifest.xml";
 let manifest = readFileSync(manifestPath, "utf8");
 
-const activityPattern = /<activity\\b(?=[^>]*android:name=["']\\.MainActivity["'])[^>]*>/;
+const activityPattern = /<activity\b(?=[^>]*android:name=["']\.MainActivity["'])[^>]*>/;
 const activity = manifest.match(activityPattern);
 if (!activity) {
   throw new Error("Could not find the generated Capacitor MainActivity in AndroidManifest.xml.");
@@ -11,16 +11,7 @@ if (!activity) {
 
 const host = "chey-c2f06.firebaseapp.com";
 if (!manifest.includes('android:host="' + host + '"') || !manifest.includes('android:pathPrefix="/__/auth/links"')) {
-  const intentFilter = `
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="https"
-                    android:host="${host}"
-                    android:pathPrefix="/__/auth/links" />
-            </intent-filter>`;
+  const intentFilter = '\n            <intent-filter android:autoVerify="true">\n                <action android:name="android.intent.action.VIEW" />\n                <category android:name="android.intent.category.DEFAULT" />\n                <category android:name="android.intent.category.BROWSABLE" />\n                <data\n                    android:scheme="https"\n                    android:host="' + host + '"\n                    android:pathPrefix="/__/auth/links" />\n            </intent-filter>';
   manifest = manifest.replace(activity[0], activity[0] + intentFilter);
   writeFileSync(manifestPath, manifest);
 }
