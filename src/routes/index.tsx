@@ -55,14 +55,11 @@ function playMoveSound(capture = false) { playLocalTone(capture ? 520 : 390); }
 function playGameEndSound() { playLocalTone(620, 0.12); }
 
 function ChesslyHome() {
-  const { user, isGuest, profile, loading: authLoading, signIn, signUp, recordGameResult, continueAsGuest, updateProfile, signOut, emailLinkPending, completeEmailSignIn } = useAuth();
-  const [authMode, setAuthMode] = useState<"login" | "signup">("login");
-  const [email, setEmail] = useState("");
+  const { user, isGuest, profile, loading: authLoading, signInWithGoogle, recordGameResult, continueAsGuest, updateProfile, signOut } = useAuth();
   const [displayName, setDisplayName] = useState(profile.display_name === "Guest Player" ? "" : profile.display_name);
   const [onboardingAvatar, setOnboardingAvatar] = useState(profile.avatar_url ?? "");
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [country, setCountry] = useState("SE");
-  const [linkSent, setLinkSent] = useState(false);
   const [onboardingDone, setOnboardingDone] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [screen, setScreen] = useState<Screen>("dashboard");
@@ -368,43 +365,16 @@ function ChesslyHome() {
   const modeLabel = (modeId: GameModeId) => GAME_MODES.find((mode) => mode.id === modeId)?.shortName ?? modeId;
 
   if (authLoading) return <div className="grid min-h-screen place-items-center bg-background text-foreground"><div className="animate-pulse text-lg font-bold">Loading Chessly…</div></div>;
-  if (!user && !isGuest) return <div className="grid min-h-screen place-items-center bg-background px-4 text-foreground"><div className="w-full max-w-md rounded-3xl border border-border bg-card p-7 shadow-2xl">
-    <div className="mb-6 flex items-center gap-3"><div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary text-2xl text-primary-foreground">♞</div><div><h1 className="font-display text-2xl font-black">Chessly</h1><p className="text-xs text-muted-foreground">Play · Learn · Improve</p></div></div>
-    <h2 className="text-2xl font-bold">{authMode === "login" ? "Welcome back" : "Create your account"}</h2><p className="mt-1 text-sm text-muted-foreground">Sign in with a secure email link. Your email address is verified automatically when you sign in.</p>
-    {emailLinkPending ? <form className="mt-5 space-y-3" onSubmit={async e => {
-      e.preventDefault(); setAuthBusy(true);
-      const result = await completeEmailSignIn(email);
-      setAuthBusy(false);
-      if (result.error) toast.error(result.error);
-    }}>
-      <p className="text-sm text-muted-foreground">Your sign-in link was opened. Enter the same email address to finish signing in.</p>
-      <input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email address" className="w-full rounded-xl border border-border bg-background px-4 py-3"/>
-      <button disabled={authBusy} className="w-full rounded-xl bg-primary px-4 py-3 font-bold text-primary-foreground">{authBusy ? "Signing in…" : "Complete sign in"}</button>
-    </form> : !linkSent ? <form className="mt-5 space-y-3" onSubmit={async e => {
-      e.preventDefault(); setAuthBusy(true);
-      const result = authMode === "login"
-        ? await signIn(email)
-        : await signUp({ email, displayName: displayName || email.split("@")[0] || "Chess Player", country });
-      setAuthBusy(false);
-      if (result.error) toast.error(result.error);
-      else { setLinkSent(true); toast.success("Sign-in link sent. Check your email."); }
-    }}>
-      {authMode === "signup" && <>
-        <input value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="Display name" className="w-full rounded-xl border border-border bg-background px-4 py-3"/>
-        <select value={country} onChange={e=>setCountry(e.target.value)} className="w-full rounded-xl border border-border bg-background px-4 py-3">
-          {COUNTRIES.map(c => <option key={c.code} value={c.code}>{c.flag} {c.name}</option>)}
-        </select>
-      </>}
-      <input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email address" className="w-full rounded-xl border border-border bg-background px-4 py-3"/>
-      <button disabled={authBusy} className="w-full rounded-xl bg-primary px-4 py-3 font-bold text-primary-foreground">{authBusy ? "Sending link…" : "Email me a sign-in link"}</button>
-    </form> : <div className="mt-5 space-y-3 text-center">
-      <p className="text-sm text-muted-foreground">We sent a secure sign-in link to <b>{email}</b>. Open it on this device to sign in and verify your email address.</p>
-      <button type="button" onClick={()=>setLinkSent(false)} className="w-full py-2 text-sm text-primary">Use a different email</button>
-    </div>}
-    <button onClick={()=>setAuthMode(authMode === "login" ? "signup" : "login")} className="mt-3 w-full py-2 text-sm font-semibold text-primary">{authMode === "login" ? "New here? Create an account" : "Already have an account? Sign in"}</button>
+  if (!user && !isGuest) return <div className="grid min-h-screen place-items-center bg-background px-4 text-foreground"><div className="w-full max-w-md rounded-3xl border border-border bg-card p-7 text-center shadow-2xl">
+    <div className="mb-6 flex items-center justify-center gap-3"><div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary text-2xl text-primary-foreground">♞</div><div className="text-left"><h1 className="font-display text-2xl font-black">Chessly</h1><p className="text-xs text-muted-foreground">Play · Learn · Improve</p></div></div>
+    <h2 className="text-2xl font-bold">Welcome to Chessly</h2>
+    <p className="mt-2 text-sm text-muted-foreground">Sign in with Google to save your profile, ratings, friends, and online matches.</p>
+    <button disabled={authBusy} onClick={async()=>{setAuthBusy(true);const result=await signInWithGoogle();setAuthBusy(false);if(result.error)toast.error(result.error);}} className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl bg-primary px-4 py-3 font-bold text-primary-foreground disabled:opacity-50">
+      <span className="rounded bg-white px-2 py-0.5 font-black text-[#4285F4]">G</span>{authBusy?"Connecting to Google…":"Continue with Google"}
+    </button>
     <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border"/>OR<span className="h-px flex-1 bg-border"/></div>
-    <button disabled={authBusy} onClick={async()=>{setAuthBusy(true);const r=await continueAsGuest();setAuthBusy(false);if(r.error)toast.error(r.error);}} className="w-full rounded-xl border border-border px-4 py-3 font-bold hover:bg-secondary">Continue as guest · no saved progress</button>
-    <p className="mt-4 text-center text-xs text-muted-foreground">Guest play is temporary. Online multiplayer requires a registered account.</p>
+    <button disabled={authBusy} onClick={async()=>{setAuthBusy(true);const result=await continueAsGuest();setAuthBusy(false);if(result.error)toast.error(result.error);}} className="w-full rounded-xl border border-border px-4 py-3 font-bold hover:bg-secondary">Continue as guest · no saved progress</button>
+    <p className="mt-4 text-center text-xs text-muted-foreground">Guest play is temporary. Online multiplayer requires a Google account.</p>
   </div></div>;
 
   if (!onboardingDone) return <div className="grid min-h-screen place-items-center bg-background px-4 text-foreground"><div className="w-full max-w-lg rounded-3xl border border-border bg-card p-7 shadow-2xl">
