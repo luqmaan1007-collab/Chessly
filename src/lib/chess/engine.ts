@@ -288,9 +288,10 @@ export function computeBestMove(
     aggression?: number;
     positionalWeight?: number;
     blunderRate?: number;
+    chess960?: boolean;
   }
 ): EngineMoveResult | null {
-  const chess = new Chess(fen);
+  const chess = createChess(fen, Boolean(options.chess960));
   const moves = orderMoves(chess.moves({ verbose: true }));
   if (moves.length === 0) return null;
 
