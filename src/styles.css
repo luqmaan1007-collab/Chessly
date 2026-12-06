@@ -177,13 +177,10 @@
   display: none !important;
 }
 
-@keyframes piece-square-pop { 0% { filter: brightness(1.45); transform: scale(.94); } 55% { filter: brightness(1.15); transform: scale(1.035); } 100% { filter: brightness(1); transform: scale(1); } }
-.animate-piece-square { animation: piece-square-pop 220ms ease-out; }
-
 
 @keyframes piece-arrive { 0% { opacity: .7; transform: translateY(-7%) scale(.82); } 65% { opacity: 1; transform: translateY(1%) scale(1.04); } 100% { transform: translateY(0) scale(1); } }
 .animate-piece-arrive { animation: piece-arrive 145ms cubic-bezier(.2,.8,.2,1); will-change: transform; }
-@media (prefers-reduced-motion: reduce) { .animate-piece-arrive, .animate-piece-square { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .animate-piece-arrive { animation: none !important; } }
 
 
 /* Chessly's independent visual language: ink, porcelain and persimmon. */
