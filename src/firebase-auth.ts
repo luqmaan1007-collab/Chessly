@@ -1,7 +1,7 @@
 import { getApps, initializeApp } from "firebase/app";
 import type { Auth, User } from "firebase/auth";
 import { Capacitor } from "@capacitor/core";
-import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
+import { SocialLogin } from "@capgo/capacitor-social-login";
 import {
   browserLocalPersistence,
   GoogleAuthProvider,
@@ -28,6 +28,7 @@ const firebaseConfig = {
 };
 
 let authInstance: Auth | null = null;
+let socialLoginInitialization: Promise<void> | null = null;
 
 function getClientAuth(): Auth {
   if (typeof window === "undefined") {
@@ -47,13 +48,21 @@ export async function signInWithGoogleFirebase(): Promise<void> {
   await setPersistence(auth, browserLocalPersistence);
 
   if (Capacitor.isNativePlatform()) {
-    const result = await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true });
-    const idToken = result.credential?.idToken;
-    const accessToken = result.credential?.accessToken;
-    if (!idToken && !accessToken) {
-      throw new Error("Google sign-in did not return an authentication token. Check the Android OAuth client and signing SHA-1 in Firebase.");
+    if (!socialLoginInitialization) {
+      socialLoginInitialization = SocialLogin.initialize({
+        google: {
+          webClientId: import.meta.env["VITE_GOOGLE_WEB_CLIENT_ID"] || "955664702668-nnelbppva8sbfmre9i3e3u0e3hn8lkat.apps.googleusercontent.com",
+          mode: "online",
+        },
+      }).then(() => undefined);
     }
-    const credential = GoogleAuthProvider.credential(idToken ?? undefined, accessToken ?? undefined);
+    await socialLoginInitialization;
+    const response = await SocialLogin.login({ provider: "google", options: {} });
+    const googleResult = response.result as { responseType?: string; idToken?: string };
+    if (googleResult.responseType !== "online" || !googleResult.idToken) {
+      throw new Error("Google did not return an ID token. Verify the Android package name and signing SHA-1 in Google Cloud Console.");
+    }
+    const credential = GoogleAuthProvider.credential(googleResult.idToken);
     await signInWithCredential(auth, credential);
     return;
   }
