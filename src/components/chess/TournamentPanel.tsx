@@ -21,19 +21,38 @@ type Match = { id: string; playerA: string; playerAName: string; playerB: string
 
 function getFinalPlacements(tournament: Tournament, roster: Player[]) {
   const totalRounds = tournament.rounds.length;
-  return roster.map(player => {
-    if (player.id === tournament.championId) return { ...player, place: 1 };
-    let eliminationRound = -1;
-    tournament.rounds.forEach((round, roundIndex) => {
-      round.forEach(match => {
-        if ((match.playerA === player.id || match.playerB === player.id) && match.winnerId && match.winnerId !== player.id) {
-          eliminationRound = Math.max(eliminationRound, roundIndex);
-        }
+  // Include every player who actually appeared in the tournament bracket,
+  // even if they were eliminated in the first round or never reached the final.
+  const participatedIds = new Set<string>();
+  for (const round of tournament.rounds) {
+    for (const match of round) {
+      if (match.playerA) participatedIds.add(match.playerA);
+      if (match.playerB) participatedIds.add(match.playerB);
+    }
+  }
+  if (tournament.championId) participatedIds.add(tournament.championId);
+
+  return roster
+    .filter(player => participatedIds.has(player.id))
+    .map(player => {
+      if (player.id === tournament.championId) return { ...player, place: 1 };
+      let eliminationRound = -1;
+      tournament.rounds.forEach((round, roundIndex) => {
+        round.forEach(match => {
+          if (match.winnerId && match.winnerId !== player.id &&
+              (match.playerA === player.id || match.playerB === player.id)) {
+            eliminationRound = Math.max(eliminationRound, roundIndex);
+          }
+        });
       });
-    });
-    const place = eliminationRound >= 0 ? (2 ** (totalRounds - eliminationRound - 1)) + 1 : totalRounds ? (2 ** totalRounds) + 1 : roster.length;
-    return { ...player, place };
-  }).sort((a, b) => a.place - b.place || b.wins - a.wins || a.name.localeCompare(b.name));
+      // In a knockout bracket, players knocked out in the same round share
+      // the corresponding finishing place (e.g. both semi-final losers are 3rd).
+      const place = eliminationRound >= 0
+        ? (2 ** (totalRounds - eliminationRound - 1)) + 1
+        : totalRounds ? (2 ** totalRounds) + 1 : roster.length;
+      return { ...player, place };
+    })
+    .sort((a, b) => a.place - b.place || b.wins - a.wins || a.name.localeCompare(b.name));
 }
 
 
