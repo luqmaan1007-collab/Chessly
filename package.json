@@ -76,7 +76,8 @@
     "vite-tsconfig-paths": "^6.0.2",
     "zod": "^4.6.7",
     "@capacitor/app": "^7.0.1",
-    "@capgo/capacitor-social-login": "^7.0.0"
+    "@capgo/capacitor-social-login": "^7.0.0",
+    "chess.mjs": "^0.9.4"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.6.11",
