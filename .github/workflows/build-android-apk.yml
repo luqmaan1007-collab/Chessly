@@ -21,6 +21,9 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Refresh npm lockfile for Capacitor App plugin
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -39,12 +42,25 @@ jobs:
       - name: Generate Android project
         run: npx cap add android
 
+      - name: Configure Firebase Android App Links
+        run: node scripts/configure-android-deep-links.mjs
+
       - name: Sync bundled web assets
         run: npx cap sync android
+
+      - name: Restore persistent debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: chessly-android-debug-keystore-v1
 
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug
+
+      - name: Print Android signing fingerprints for Firebase
+        working-directory: android
+        run: ./gradlew signingReport
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
