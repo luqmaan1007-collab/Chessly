@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   addDoc, collection, doc, onSnapshot, orderBy, query, serverTimestamp,
-  updateDoc, type Timestamp,
+  setDoc, updateDoc, type Timestamp,
 } from "firebase/firestore";
 import { Crown, Plus, RefreshCw, Swords, Trophy, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -41,6 +41,7 @@ export function TournamentPanel({ userId, profile, signedIn }: { userId: string;
   }, [selected?.id]);
 
   const mine = useMemo(() => players.find(p => p.id === userId), [players, userId]);
+  useEffect(() => { if (selected) { const fresh = items.find(item => item.id === selected.id); if (fresh) setSelected(fresh); } }, [items]);
   const presets = GAME_MODES.find(m => m.id === mode)?.presets ?? [];
   const selectedPreset = presets.find(p => p.id === timeControl) ?? presets[0];
 
@@ -54,7 +55,7 @@ export function TournamentPanel({ userId, profile, signedIn }: { userId: string;
         mode, timeControl: selectedPreset?.id ?? timeControl, playerLimit,
         status: "registration", currentRound: 0, rounds: [], createdAt: serverTimestamp(),
       });
-      await updateDoc(doc(db, "tournaments", ref.id, "players", userId), {
+      await setDoc(doc(db, "tournaments", ref.id, "players", userId), {
         name: profile.display_name, avatarUrl: profile.avatar_url, status: "active", wins: 0, losses: 0, joinedAt: serverTimestamp(),
       });
       setTitle(""); setShowCreate(false);
@@ -69,8 +70,6 @@ export function TournamentPanel({ userId, profile, signedIn }: { userId: string;
     setBusy(true);
     try {
       const playerRef = doc(db, "tournaments", t.id, "players", userId);
-      await addDoc(collection(db, "tournament_join_requests"), { tournamentId: t.id, playerId: userId, name: profile.display_name, createdAt: serverTimestamp() }).catch(() => undefined);
-      const { setDoc } = await import("firebase/firestore");
       await setDoc(playerRef, { name: profile.display_name, avatarUrl: profile.avatar_url, status: "active", wins: 0, losses: 0, joinedAt: serverTimestamp() });
       setSelected(t); toast.success("You joined the tournament.");
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not join tournament."); }
