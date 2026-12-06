@@ -197,7 +197,7 @@ export function AccountModal({ open, onClose }: AccountModalProps) {
               <span className="rounded bg-white px-2 py-0.5 font-black text-[#4285F4]">G</span>
               {busy ? "Connecting to Google…" : "Continue with Google"}
             </button>
-          </div>}
+          </div>)}
       </div>
     </div>
   );
