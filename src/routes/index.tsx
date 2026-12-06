@@ -354,7 +354,7 @@ function ChesslyHome() {
   if (authLoading) return <div className="grid min-h-screen place-items-center bg-background text-foreground"><div className="animate-pulse text-lg font-bold">Loading Chessly…</div></div>;
   if (!user && !isGuest) return <div className="grid min-h-screen place-items-center bg-background px-4 text-foreground"><div className="w-full max-w-md rounded-3xl border border-border bg-card p-7 shadow-2xl">
     <div className="mb-6 flex items-center gap-3"><div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary text-2xl text-primary-foreground">♞</div><div><h1 className="font-display text-2xl font-black">Chessly</h1><p className="text-xs text-muted-foreground">Play · Learn · Improve</p></div></div>
-    <h2 className="text-2xl font-bold">{authMode === "login" ? "Welcome back" : "Create your account"}</h2><p className="mt-1 text-sm text-muted-foreground">Sign in to keep your profile and progress across devices.</p>
+    <h2 className="text-2xl font-bold">{authMode === "login" ? "Welcome back" : "Create your account"}</h2><p className="mt-1 text-sm text-muted-foreground">Sign in with a secure email link. Your email address is verified automatically when you sign in.</p>
     {emailLinkPending ? <form className="mt-5 space-y-3" onSubmit={async e => {
       e.preventDefault(); setAuthBusy(true);
       const result = await completeEmailSignIn(email);
@@ -382,7 +382,7 @@ function ChesslyHome() {
       <input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email address" className="w-full rounded-xl border border-border bg-background px-4 py-3"/>
       <button disabled={authBusy} className="w-full rounded-xl bg-primary px-4 py-3 font-bold text-primary-foreground">{authBusy ? "Sending link…" : "Email me a sign-in link"}</button>
     </form> : <div className="mt-5 space-y-3 text-center">
-      <p className="text-sm text-muted-foreground">We sent a secure sign-in link to <b>{email}</b>. Open it on this device to continue to Chessly.</p>
+      <p className="text-sm text-muted-foreground">We sent a secure sign-in link to <b>{email}</b>. Open it on this device to sign in and verify your email address.</p>
       <button type="button" onClick={()=>setLinkSent(false)} className="w-full py-2 text-sm text-primary">Use a different email</button>
     </div>}
     <button onClick={()=>setAuthMode(authMode === "login" ? "signup" : "login")} className="mt-3 w-full py-2 text-sm font-semibold text-primary">{authMode === "login" ? "New here? Create an account" : "Already have an account? Sign in"}</button>
@@ -432,6 +432,7 @@ function ChesslyHome() {
     <header className="chessly-header sticky top-0 z-30 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
         <div className="flex items-center gap-3"><div className="chessly-mark">C<span>♞</span></div><div><div className="font-display text-xl font-black tracking-tight">chessly</div><div className="text-[10px] uppercase tracking-[.2em] text-muted-foreground">Your chess, your pace</div></div></div>
+        <nav className="chessly-desktop-nav hidden items-center gap-1 md:flex" aria-label="Main navigation">{[{id:"dashboard" as Screen,label:"Home"},{id:"playhub" as Screen,label:"Play"},{id:"lessons" as Screen,label:"Puzzles & Learn"},{id:"multiplayer" as Screen,label:"Online"},{id:"leaderboard" as Screen,label:"Rankings"}].map(item=><button key={item.id} type="button" aria-current={screen===item.id?"page":undefined} onClick={()=>nav(item.id)}>{item.label}</button>)}</nav>
         <div className="flex items-center gap-2"><button onClick={()=>setAccountOpen(true)} className="rounded-full border border-border p-2"><Bell className="h-5 w-5"/></button><button onClick={()=>nav("profile")} className="flex items-center gap-2 rounded-full bg-secondary px-3 py-2 text-sm font-bold"><UserCircle className="h-5 w-5"/><span className="hidden sm:inline">{profile.display_name}</span></button></div>
       </div>
     </header>
