@@ -12,7 +12,7 @@ const config: CapacitorConfig = {
       },
       logLevel: 1,
     },
-  },  },
+  },
   appId: 'com.chessly.app',
   appName: 'Chessly',
   webDir: 'dist',
