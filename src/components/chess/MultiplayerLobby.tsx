@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { addDoc, collection, doc, getDocs, onSnapshot, query, runTransaction, where } from "firebase/firestore";
 import { db } from "@/integrations/firebase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { GAME_MODES, getInitialFenForMode, type GameModeId } from "@/lib/chess/modes";
+import { GAME_MODES, getInitialFenForMode, type GameModeId, type TimeControlPreset } from "@/lib/chess/modes";
 import { getCountryFlag } from "@/lib/chess/countries";
 
 export interface MultiplayerGameRow {
@@ -34,6 +34,7 @@ export interface MultiplayerGameRow {
 
 interface MultiplayerLobbyProps {
   onEnterRoom: (game: MultiplayerGameRow, myColor: "w" | "b") => void;
+  preferredTimeControl?: TimeControlPreset;
 }
 
 function makeRoomCode(): string {
@@ -45,15 +46,16 @@ function makeRoomCode(): string {
   return out;
 }
 
-export function MultiplayerLobby({ onEnterRoom }: MultiplayerLobbyProps) {
+export function MultiplayerLobby({ onEnterRoom, preferredTimeControl }: MultiplayerLobbyProps) {
   const { user, profile } = useAuth();
-  const [mode, setMode] = useState<GameModeId>("blitz");
+  const [mode, setMode] = useState<GameModeId>(preferredTimeControl?.mode ?? "blitz");
   const [joinCode, setJoinCode] = useState("");
   const [openGames, setOpenGames] = useState<MultiplayerGameRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [searching, setSearching] = useState(false);
 
   const fetchOpenGames = async () => {
+    if (!user || user.isAnonymous) { toast.error("Sign in with email to play online."); return; }
     setLoading(true);
     try {
       const result = await getDocs(query(collection(db, "multiplayer_games"), where("status", "==", "waiting")));
@@ -66,6 +68,7 @@ export function MultiplayerLobby({ onEnterRoom }: MultiplayerLobbyProps) {
   };
 
   useEffect(() => {
+    if (!user || user.isAnonymous) { setOpenGames([]); return; }
     const roomsQuery = query(collection(db, "multiplayer_games"), where("status", "==", "waiting"));
     const unsubscribe = onSnapshot(roomsQuery, (snapshot) => {
       const rows = snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as MultiplayerGameRow));
@@ -73,9 +76,10 @@ export function MultiplayerLobby({ onEnterRoom }: MultiplayerLobbyProps) {
       setOpenGames(rows.slice(0, 12));
     }, (error) => toast.error(`Room updates failed: ${error.message}`));
     return unsubscribe;
-  }, []);
+  }, [user?.uid]);
 
   const handleQuickPlay = async () => {
+    if (!user || user.isAnonymous) { toast.error("Sign in with email to play online."); return; }
     setSearching(true);
     try {
       const result = await getDocs(query(collection(db, "multiplayer_games"), where("status", "==", "waiting")));
@@ -84,13 +88,19 @@ export function MultiplayerLobby({ onEnterRoom }: MultiplayerLobbyProps) {
         .find((game) => game.white_player_id !== user?.uid);
       if (candidate) await handleJoinGame(candidate);
       else await handleCreateRoom();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not find a match.");
     } finally { setSearching(false); }
   };
+
+  useEffect(() => {
+    if (preferredTimeControl) setMode(preferredTimeControl.mode);
+  }, [preferredTimeControl?.id]);
 
   const handleCreateRoom = async () => {
     if (!user || user.isAnonymous) { toast.error("A registered account is required for online multiplayer."); return; }
     const modeCfg = GAME_MODES.find((m) => m.id === mode) ?? GAME_MODES[1]!;
-    const preset = modeCfg.presets[0]!;
+    const preset = modeCfg.presets.find((item) => item.id === preferredTimeControl?.id) ?? modeCfg.presets[0]!;
     const initialFen = getInitialFenForMode(mode);
     const roomCode = makeRoomCode();
     const playerElo = profile[modeCfg.eloCategory];
