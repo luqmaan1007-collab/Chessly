@@ -104,7 +104,7 @@ export function ChessBoard({
       if (legal) {
         setPendingPromotion({ from, to, color: piece.color });
         setSelectedSquare(null);
-        return;
+        return true;
       }
     }
     const ok = onMove(from, to);
@@ -113,6 +113,7 @@ export function ChessBoard({
 
       setSelectedSquare(null);
     }
+    return ok;
   };
 
   const handleSquareClick = (sq: Square) => {
