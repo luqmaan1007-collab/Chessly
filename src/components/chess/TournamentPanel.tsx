@@ -30,16 +30,25 @@ export function TournamentPanel({ userId, profile, signedIn, onEnterRoom }: { us
   const [playerLimit, setPlayerLimit] = useState(8);
   const [showCreate, setShowCreate] = useState(false);
 
-  useEffect(() => onSnapshot(query(collection(db, "tournaments"), orderBy("createdAt", "desc")), snap => {
-    setItems(snap.docs.map(d => ({ id: d.id, ...d.data() } as Tournament)));
-  }, error => toast.error("Could not load tournaments: " + error.message)), []);
+  useEffect(() => {
+    // Firestore tournament reads require a real Firebase-authenticated account.
+    // Guests have a local profile only, so do not issue a request that rules reject.
+    if (!signedIn) {
+      setItems([]);
+      setSelected(null);
+      return;
+    }
+    return onSnapshot(query(collection(db, "tournaments"), orderBy("createdAt", "desc")), snap => {
+      setItems(snap.docs.map(d => ({ id: d.id, ...d.data() } as Tournament)));
+    }, error => toast.error("Could not load tournaments: " + error.message));
+  }, [signedIn]);
 
   useEffect(() => {
-    if (!selected) { setPlayers([]); return; }
+    if (!signedIn || !selected) { setPlayers([]); return; }
     return onSnapshot(query(collection(db, "tournaments", selected.id, "players"), orderBy("joinedAt", "asc")), snap => {
       setPlayers(snap.docs.map(d => ({ id: d.id, ...d.data() } as Player)));
     }, error => toast.error("Could not load tournament players: " + error.message));
-  }, [selected?.id]);
+  }, [selected?.id, signedIn]);
 
   const mine = useMemo(() => players.find(p => p.id === userId), [players, userId]);
   useEffect(() => { if (selected) { const fresh = items.find(item => item.id === selected.id); if (fresh) setSelected(fresh); } }, [items]);
