@@ -31,14 +31,29 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build Chessly
-        run: npm run build
-
-      - name: Setup Android project
+      - name: Install Capacitor
         run: |
           npm install @capacitor/core@^7 @capacitor/android@^7
           npm install -D @capacitor/cli@^7
-          npx cap sync android
+
+      - name: Configure Capacitor
+        run: |
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.chessly.app",
+            "appName": "Chessly",
+            "webDir": "dist"
+          }
+          EOF
+
+      - name: Build Chessly
+        run: npm run build
+
+      - name: Generate Android project
+        run: npx cap add android
+
+      - name: Copy web assets
+        run: npx cap sync android
 
       - name: Build APK
         working-directory: android
