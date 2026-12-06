@@ -7,7 +7,8 @@ export type GameModeId =
   | "classical"
   | "fischer960"
   | "threecheck"
-  | "koth";
+  | "koth"
+  | "untimed";
 
 export interface TimeControlPreset {
   id: string;
@@ -78,13 +79,23 @@ export const GAME_MODES: GameModeConfig[] = [
   {
     id: "fischer960",
     name: "Fischer Random (960)",
-    shortName: "Chess960",
+    shortName: "Fischer Random",
     description: "Randomized back-rank pieces — pure chess, zero opening memorization.",
     eloCategory: "elo_fischer",
     presets: [
       { id: "960-3+2", label: "3 | 2", mode: "fischer960", baseMs: 180_000, incrementMs: 2_000 },
       { id: "960-5+0", label: "5 min", mode: "fischer960", baseMs: 300_000, incrementMs: 0 },
       { id: "960-10+0", label: "10 min", mode: "fischer960", baseMs: 600_000, incrementMs: 0 },
+    ],
+  },
+  {
+    id: "untimed",
+    name: "No Time Limit",
+    shortName: "Untimed",
+    description: "Play without a clock. Take as long as you need.",
+    eloCategory: "elo_rapid",
+    presets: [
+      { id: "no-limit", label: "No time limit", mode: "untimed", baseMs: 0, incrementMs: 0 },
     ],
   },
   {
