@@ -84,6 +84,8 @@ function ChesslyHome() {
   const [roomGame, setRoomGame] = useState<MultiplayerGameRow | null>(null);
   const [selectedTimeControl, setSelectedTimeControl] = useState<TimeControlPreset>(DEFAULT_TIME_CONTROL);
   const [clockMs, setClockMs] = useState({ w: DEFAULT_TIME_CONTROL.baseMs, b: DEFAULT_TIME_CONTROL.baseMs });
+  const clockMsRef = useMemo(() => ({ current: clockMs }), []);
+  clockMsRef.current = clockMs;
   const [gameStarted, setGameStarted] = useState(false);
   const [endReason, setEndReason] = useState<"timeout" | "resignation" | null>(null);
   const [winnerColor, setWinnerColor] = useState<"w" | "b" | null>(null);
@@ -92,6 +94,7 @@ function ChesslyHome() {
   const [review, setReview] = useState<ReviewRecord[] | null>(null);
   const [reviewLoading, setReviewLoading] = useState(false);
   const [showReview, setShowReview] = useState(false);
+  const [reviewIndex, setReviewIndex] = useState(-1);
   const [premoveEnabled, setPremoveEnabled] = useState(false);
   const [leaderboardRating, setLeaderboardRating] = useState<LeaderboardRating>("elo_rapid");
   const [leaderboardEntries, setLeaderboardEntries] = useState<LeaderboardEntry[]>([]);
@@ -277,7 +280,7 @@ function ChesslyHome() {
     setRoomGame(null); setMoveGrade(null); setOpponent(nextOpponent);
     setClockMs({ w: selectedTimeControl.baseMs, b: selectedTimeControl.baseMs });
     setGameStarted(true); setEndReason(null); setWinnerColor(null); setLastEloChange(null);
-    setMoveRecords([]); setReview(null); setShowReview(false);
+    setMoveRecords([]); setReview(null); setShowReview(false); setReviewIndex(-1);
     setGameCount(v => v + 1);
     setScreen("game");
   }, [selectedTimeControl]);
@@ -291,7 +294,8 @@ function ChesslyHome() {
       const move = game.move({ from, to, promotion: promotion ?? "q" });
       if (!move) return false;
       const after = game.fen();
-      const nextClocks = { ...clockMs, [mover]: clockMs[mover] + selectedTimeControl.incrementMs };
+      const currentClocks = clockMsRef.current;
+      const nextClocks = { ...currentClocks, [mover]: currentClocks[mover] + selectedTimeControl.incrementMs };
       const record: MoveRecord = { fenBefore: before, fenAfter: after, san: move.san, color: mover, from, to };
       const nextRecords = [...moveRecords, record];
       setFen(after); setLastMove({ from, to }); setClockMs(nextClocks); setMoveRecords(nextRecords);
@@ -314,7 +318,7 @@ function ChesslyHome() {
       }
       return true;
     } catch { return false; }
-  }, [fen, thinking, isGameOver, roomGame, turn, myColor, moveSound, clockMs, selectedTimeControl.incrementMs, moveRecords]);
+  }, [fen, thinking, isGameOver, roomGame, turn, myColor, moveSound, selectedTimeControl.incrementMs, moveRecords]);
 
   useEffect(() => {
     if (roomGame || isGameOver || turn !== "b" || screen !== "game") return;
@@ -356,7 +360,7 @@ function ChesslyHome() {
     setOpponent(color === "w"
       ? { name: game.black_name || "Waiting for opponent", elo: game.black_elo, country: game.black_country || "SE", depth: 1, aggression: 1, positionalWeight: 1, blunderRate: 0 }
       : { name: game.white_name, elo: game.white_elo, country: game.white_country, depth: 1, aggression: 1, positionalWeight: 1, blunderRate: 0 });
-    setReview(null); setShowReview(false); setGameCount((value) => value + 1); setScreen("game");
+    setReview(null); setShowReview(false); setReviewIndex(-1); setGameCount((value) => value + 1); setScreen("game");
     toast.info(game.status === "active" ? "Match connected." : `Room ${game.room_code} created. Waiting for another player.`);
   };
   const nav = (next: Screen) => { setScreen(next); setMobileNav(false); };
