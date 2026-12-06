@@ -1,6 +1,17 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { User } from "firebase/auth";
+import { App } from "@capacitor/app";
+import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import type { GameModeConfig } from "@/lib/chess/modes";
+import {
+  completeEmailSignIn as finishFirebaseEmailSignIn,
+  EMAIL_STORAGE_KEY,
+  initializeFirebaseAuth,
+  isEmailSignInLink,
+  logoutFirebase,
+  observeFirebaseUser,
+  sendEmailSignInLink,
+} from "../firebase-auth";
 
 export interface UserProfile {
   id: string;
@@ -18,7 +29,9 @@ export interface UserProfile {
   draws: number;
 }
 
-const PROFILE_KEY = "chessly-offline-profile-v1";
+const GUEST_KEY = "chessly-guest-session";
+const PENDING_SIGNUP_KEY = "chessly-pending-signup";
+const PROFILE_KEY = (id: string) => `chessly-profile-v2:${id}`;
 const DEFAULT_PROFILE: UserProfile = {
   id: "offline-player", display_name: "Player", avatar_url: null, country: "SE",
   elo_bullet: 100, elo_blitz: 100, elo_rapid: 100, elo_classical: 100, elo_fischer: 100,
@@ -30,8 +43,10 @@ interface AuthContextValue {
   isGuest: boolean;
   profile: UserProfile;
   loading: boolean;
+  emailLinkPending: boolean;
   signUp: (params: { email: string; displayName: string; country: string; avatarUrl?: string | null }) => Promise<{ error: string | null; needsConfirmation: boolean }>;
   signIn: (email: string) => Promise<{ error: string | null }>;
+  completeEmailSignIn: (email: string) => Promise<{ error: string | null }>;
   continueAsGuest: () => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
   updateProfile: (updates: { display_name?: string; country?: string; avatar_url?: string | null }) => Promise<{ error: string | null }>;
@@ -41,57 +56,225 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function saveProfile(profile: UserProfile) {
-  try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch (error) { console.warn("Could not save offline profile", error); }
+function readProfile(key: string, id: string): UserProfile {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) return { ...DEFAULT_PROFILE, ...(JSON.parse(raw) as Partial<UserProfile>), id };
+    if (id === "guest") {
+      const legacy = localStorage.getItem("chessly-offline-profile-v1");
+      if (legacy) return { ...DEFAULT_PROFILE, ...(JSON.parse(legacy) as Partial<UserProfile>), id };
+    }
+  } catch (error) {
+    console.warn("Could not restore Chessly profile", error);
+  }
+  return { ...DEFAULT_PROFILE, id };
+}
+
+function saveProfile(profile: UserProfile, key: string) {
+  try {
+    localStorage.setItem(key, JSON.stringify(profile));
+    if (key === PROFILE_KEY("guest")) localStorage.setItem("chessly-offline-profile-v1", JSON.stringify(profile));
+  } catch (error) {
+    console.warn("Could not save Chessly profile", error);
+  }
+}
+
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  return "Something went wrong. Please try again.";
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [isGuest, setIsGuest] = useState(false);
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [emailLinkPending, setEmailLinkPending] = useState(false);
+  const [pendingLinkUrl, setPendingLinkUrl] = useState("");
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(PROFILE_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw) as Partial<UserProfile>;
-        setProfile({ ...DEFAULT_PROFILE, ...saved, id: "offline-player" });
-      } else {
-        saveProfile(DEFAULT_PROFILE);
+    let disposed = false;
+    let unsubscribeAuth: (() => void) | undefined;
+    let appListener: PluginListenerHandle | undefined;
+
+    const handleIncomingLink = async (url: string) => {
+      if (!url || !isEmailSignInLink(url)) return;
+      if (disposed) return;
+      setPendingLinkUrl(url);
+      setEmailLinkPending(true);
+      const savedEmail = localStorage.getItem(EMAIL_STORAGE_KEY) || "";
+      if (!savedEmail) return;
+      try {
+        await finishFirebaseEmailSignIn(savedEmail, url);
+        if (!disposed) {
+          setEmailLinkPending(false);
+          setPendingLinkUrl("");
+        }
+      } catch (error) {
+        console.error("Could not complete Firebase email sign-in", error);
       }
-    } catch { saveProfile(DEFAULT_PROFILE); }
+    };
+
+    void (async () => {
+      await initializeFirebaseAuth();
+      if (isEmailSignInLink(window.location.href)) {
+        await handleIncomingLink(window.location.href);
+      }
+
+      unsubscribeAuth = observeFirebaseUser((firebaseUser) => {
+        if (disposed) return;
+        setUser(firebaseUser);
+        if (firebaseUser) {
+          localStorage.removeItem(GUEST_KEY);
+          setIsGuest(false);
+          let pending: { email?: string; displayName?: string; country?: string; avatarUrl?: string | null } = {};
+          try {
+            pending = JSON.parse(localStorage.getItem(PENDING_SIGNUP_KEY) || "{}");
+          } catch { /* ignore malformed pending signup state */ }
+
+          const key = PROFILE_KEY(firebaseUser.uid);
+          const existing = localStorage.getItem(key);
+          const next = existing
+            ? readProfile(key, firebaseUser.uid)
+            : {
+                ...DEFAULT_PROFILE,
+                id: firebaseUser.uid,
+                display_name: pending.email?.toLowerCase() === firebaseUser.email?.toLowerCase()
+                  ? pending.displayName || firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "Chess Player"
+                  : firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "Chess Player",
+                country: pending.email?.toLowerCase() === firebaseUser.email?.toLowerCase() ? pending.country || "SE" : "SE",
+                avatar_url: pending.email?.toLowerCase() === firebaseUser.email?.toLowerCase() ? pending.avatarUrl || null : null,
+              };
+          saveProfile(next, key);
+          setProfile(next);
+          if (pending.email?.toLowerCase() === firebaseUser.email?.toLowerCase()) {
+            localStorage.removeItem(PENDING_SIGNUP_KEY);
+          }
+        } else {
+          const guest = localStorage.getItem(GUEST_KEY) === "1";
+          setIsGuest(guest);
+          setProfile(readProfile(PROFILE_KEY(guest ? "guest" : "offline-player"), guest ? "guest" : "offline-player"));
+        }
+        setLoading(false);
+      });
+
+      if (Capacitor.isNativePlatform()) {
+        appListener = await App.addListener("appUrlOpen", ({ url }) => {
+          void handleIncomingLink(url);
+        });
+        const launch = await App.getLaunchUrl();
+        if (launch?.url) await handleIncomingLink(launch.url);
+      }
+    })().catch((error) => {
+      console.error("Chessly authentication could not initialize", error);
+      if (!disposed) setLoading(false);
+    });
+
+    return () => {
+      disposed = true;
+      unsubscribeAuth?.();
+      void appListener?.remove();
+    };
   }, []);
 
+  const signIn: AuthContextValue["signIn"] = async (email) => {
+    try {
+      localStorage.removeItem(PENDING_SIGNUP_KEY);
+      await sendEmailSignInLink(email);
+      return { error: null };
+    } catch (error) {
+      return { error: getErrorMessage(error) };
+    }
+  };
+
+  const signUp: AuthContextValue["signUp"] = async ({ email, displayName, country, avatarUrl }) => {
+    const normalizedEmail = email.trim().toLowerCase();
+    try {
+      localStorage.setItem(PENDING_SIGNUP_KEY, JSON.stringify({
+        email: normalizedEmail,
+        displayName: displayName.trim(),
+        country,
+        avatarUrl: avatarUrl || null,
+      }));
+      await sendEmailSignInLink(normalizedEmail);
+      return { error: null, needsConfirmation: true };
+    } catch (error) {
+      localStorage.removeItem(PENDING_SIGNUP_KEY);
+      return { error: getErrorMessage(error), needsConfirmation: false };
+    }
+  };
+
+  const completeEmailSignIn: AuthContextValue["completeEmailSignIn"] = async (email) => {
+    try {
+      const result = await finishFirebaseEmailSignIn(email, pendingLinkUrl || window.location.href);
+      if ("needsEmail" in result && result.needsEmail) return { error: "Enter the email address that received the sign-in link." };
+      setEmailLinkPending(false);
+      setPendingLinkUrl("");
+      return { error: null };
+    } catch (error) {
+      return { error: getErrorMessage(error) };
+    }
+  };
+
+  const continueAsGuest: AuthContextValue["continueAsGuest"] = async () => {
+    try {
+      localStorage.setItem(GUEST_KEY, "1");
+      const guestProfile = readProfile(PROFILE_KEY("guest"), "guest");
+      setUser(null);
+      setIsGuest(true);
+      setProfile(guestProfile);
+      return { error: null };
+    } catch (error) {
+      return { error: getErrorMessage(error) };
+    }
+  };
+
+  const signOut = async () => {
+    try { await logoutFirebase(); } catch (error) { console.warn("Firebase sign-out failed", error); }
+    localStorage.removeItem(GUEST_KEY);
+    localStorage.removeItem("chessly-onboarding-done:guest");
+    setUser(null);
+    setIsGuest(false);
+    setProfile(DEFAULT_PROFILE);
+  };
+
+  const activeProfileKey = PROFILE_KEY(user?.uid || (isGuest ? "guest" : "offline-player"));
+
   const updateProfile: AuthContextValue["updateProfile"] = async (updates) => {
-    const next = { ...profile, ...updates, id: "offline-player" };
-    setProfile(next); saveProfile(next);
+    const next = { ...profile, ...updates, id: user?.uid || (isGuest ? "guest" : "offline-player") };
+    setProfile(next);
+    saveProfile(next, activeProfileKey);
     return { error: null };
   };
 
   const recordGameResult: AuthContextValue["recordGameResult"] = async ({ eloCategory, eloDelta, result }) => {
-    const next: UserProfile = {
-      ...profile,
-      [eloCategory]: Math.max(100, profile[eloCategory] + eloDelta),
-      games_played: profile.games_played + 1,
-      wins: profile.wins + (result === "win" ? 1 : 0),
-      losses: profile.losses + (result === "loss" ? 1 : 0),
-      draws: profile.draws + (result === "draw" ? 1 : 0),
-    };
-    setProfile(next); saveProfile(next);
+    setProfile((current) => {
+      const next: UserProfile = {
+        ...current,
+        [eloCategory]: Math.max(100, current[eloCategory] + eloDelta),
+        games_played: current.games_played + 1,
+        wins: current.wins + (result === "win" ? 1 : 0),
+        losses: current.losses + (result === "loss" ? 1 : 0),
+        draws: current.draws + (result === "draw" ? 1 : 0),
+      };
+      saveProfile(next, activeProfileKey);
+      return next;
+    });
   };
 
-  const continueAsGuest: AuthContextValue["continueAsGuest"] = async () => ({ error: null });
-  const signIn: AuthContextValue["signIn"] = async () => ({ error: "Chessly is in offline mode. Email sign-in is disabled." });
-  const signUp: AuthContextValue["signUp"] = async () => ({ error: "Chessly is in offline mode. Accounts are disabled; your progress is saved on this device.", needsConfirmation: false });
-  const signOut = async () => {
-    const reset = { ...DEFAULT_PROFILE };
-    setProfile(reset); saveProfile(reset);
-    localStorage.removeItem("chessly-onboarding-done");
-  };
   const refreshProfile = async () => {
-    try { const raw = localStorage.getItem(PROFILE_KEY); if (raw) setProfile({ ...DEFAULT_PROFILE, ...JSON.parse(raw), id: "offline-player" }); } catch { /* keep current profile */ }
+    const id = user?.uid || (isGuest ? "guest" : "offline-player");
+    setProfile(readProfile(PROFILE_KEY(id), id));
   };
 
-  return <AuthContext.Provider value={{ user: null, isGuest: true, profile, loading, signUp, signIn, continueAsGuest, signOut, updateProfile, recordGameResult, refreshProfile }}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={{
+      user, isGuest, profile, loading, emailLinkPending, signUp, signIn, completeEmailSignIn,
+      continueAsGuest, signOut, updateProfile, recordGameResult, refreshProfile,
+    }}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {
