@@ -80,8 +80,12 @@ function ChessBoardView({
     if (!pendingPremove || !playerColor || chess.turn() !== playerColor) return;
     const isLegal = chess.moves({ square: pendingPremove.from, verbose: true })
       .some((move) => move.to === pendingPremove.to);
-    if (isLegal) onMove(pendingPremove.from, pendingPremove.to);
-    setPendingPremove(null);
+    if (isLegal) {
+      const executed = onMove(pendingPremove.from, pendingPremove.to);
+      if (!executed) setPendingPremove(null);
+    } else {
+      setPendingPremove(null);
+    }
   }, [fen, pendingPremove, playerColor, chess, onMove]);
 
   useEffect(() => () => {
@@ -357,8 +361,8 @@ function ChessBoardView({
                   <span key={item.color} className="pointer-events-none absolute inset-0 z-[5]" style={{ backgroundColor: ANNOTATION_COLORS[item.color] }} />
                 ))}
                 {isLastMove && !isPremoveSquare && <span className="pointer-events-none absolute inset-0 bg-board-highlight/45" />}
-                {isPremoveFrom && <span className="pointer-events-none absolute inset-0 z-[6] border-[3px] border-dashed border-sky-400/90 bg-sky-400/20" />}
-                {isPremoveTo && <span className="pointer-events-none absolute inset-0 z-[6] border-[3px] border-dashed border-sky-400/90 bg-sky-400/25" />}
+                {isPremoveFrom && <span className="pointer-events-none absolute inset-0 z-[6] border-[3px] border-dashed border-red-500 bg-red-500/30" />}
+                {isPremoveTo && <span className="pointer-events-none absolute inset-0 z-[6] border-[3px] border-dashed border-red-500 bg-red-500/30" />}
                 {isSelected && <span className="pointer-events-none absolute inset-0 bg-board-highlight/70" />}
                 {isHint && <span className="pointer-events-none absolute inset-0 ring-4 ring-inset ring-board-hint/90 bg-board-hint/20" />}
                 {isCheckedKing && <span className="pointer-events-none absolute inset-0 bg-destructive/65" />}
@@ -431,6 +435,12 @@ function ChessBoardView({
           );
         })}
       </svg>
+
+      {pendingPremove && (
+        <div className="absolute bottom-2 left-1/2 z-40 -translate-x-1/2">
+          <button type="button" onClick={(event) => { event.stopPropagation(); setPendingPremove(null); setSelectedSquare(null); }} className="rounded-full border border-red-400/70 bg-black/85 px-4 py-2 text-xs font-bold text-white shadow-lg">Cancel premove</button>
+        </div>
+      )}
 
       {pendingPromotion && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-background/75 backdrop-blur-xs">
