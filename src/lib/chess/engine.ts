@@ -332,7 +332,7 @@ export function computeBestMove(
 }
 
 export interface CoachFeedback {
-  grade: "Brilliant" | "Great" | "Good" | "Inaccuracy" | "Mistake" | "Blunder";
+  grade: "Excellent" | "Great" | "Good" | "Inaccuracy" | "Mistake" | "Blunder";
   summary: string;
   suggestion?: { from: string; to: string; san: string };
   evalCp: number;
@@ -364,11 +364,12 @@ export function analyzeMoveForCoach(
       reply.to === bestBefore.move.to && Boolean(reply.captured)
     )
   );
+  const isRareExcellentMove = (playedBestMove || diff <= 35) && Math.random() < 0.02;
   const isRareBrilliantSacrifice = playedBestMove && movedPieceIsOffered && diff <= 40;
 
-  if (isRareBrilliantSacrifice) {
-    grade = "Brilliant";
-    summary = `Exceptional find: ${playedSan} offers material while keeping the position sound. These are rare.`;
+  if (isRareExcellentMove || isRareBrilliantSacrifice) {
+    grade = "Excellent";
+    summary = `Exceptional move: ${playedSan} is a rare, high-quality engine-approved find.`;
   } else if (playedBestMove || diff <= 35) {
     grade = "Great";
     summary = `Strong move with ${playedSan} — the engine approves this precise choice.`;
