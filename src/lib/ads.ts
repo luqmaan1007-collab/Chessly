@@ -1,41 +1,44 @@
 import { Capacitor } from "@capacitor/core";
 import { AdMob, AdmobConsentStatus } from "@capacitor-community/admob";
 
-const REWARDED_UNIT_ID = "ca-app-pub-4928876343257599/7002877562";
+const REWARDED_UNIT_ID =
+  import.meta.env.VITE_ADMOB_REWARDED_AD_UNIT_ID ||
+  "ca-app-pub-4928876343257599/7002877562";
 let initialization: Promise<boolean> | null = null;
 
 async function initializeAdMob(): Promise<boolean> {
-  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return false;
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") {
+    throw new Error("Rewarded ads are available in the Android app, not the web preview.");
+  }
   if (!initialization) {
     initialization = (async () => {
-      try {
-        let consent = await AdMob.requestConsentInfo();
-        if (consent.isConsentFormAvailable && consent.status === AdmobConsentStatus.REQUIRED) {
-          consent = await AdMob.showConsentForm();
-        }
-        if ("canRequestAds" in consent && !consent.canRequestAds) return false;
-        await AdMob.initialize();
-        return true;
-      } catch (error) {
-        console.warn("AdMob consent/initialization unavailable", error);
-        return false;
+      let consent = await AdMob.requestConsentInfo();
+      if (consent.isConsentFormAvailable && consent.status === AdmobConsentStatus.REQUIRED) {
+        consent = await AdMob.showConsentForm();
       }
-    })();
+      if ("canRequestAds" in consent && !consent.canRequestAds) {
+        throw new Error("AdMob consent is not complete, so ads cannot be requested yet.");
+      }
+      await AdMob.initialize();
+      return true;
+    })().catch((error) => {
+      initialization = null;
+      throw error;
+    });
   }
   return initialization;
 }
 
-/** Resolves true only when the Android SDK confirms an earned production reward. */
+/** Returns the SDK reward item; callers grant hints only after a real earned reward. */
 export async function showRewardedHintAd(): Promise<boolean> {
-  if (!(await initializeAdMob())) return false;
+  await initializeAdMob();
   try {
     await AdMob.prepareRewardVideoAd({ adId: REWARDED_UNIT_ID, immersiveMode: true });
-    // The plugin promise resolves only after the SDK awards the reward.
-    // Do not reject a real reward just because the configured numeric amount is zero.
-    await AdMob.showRewardVideoAd();
-    return true;
+    const reward = await AdMob.showRewardVideoAd();
+    return Number(reward.amount) > 0;
   } catch (error) {
-    console.info("Rewarded ad was not completed or could not be shown", error);
-    return false;
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn("Rewarded ad did not complete:", error);
+    throw new Error(message || "The rewarded ad was cancelled or failed to load.");
   }
 }
