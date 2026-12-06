@@ -397,11 +397,11 @@ function ChessBoardView({
                 )}
                 {moveGradeMarker?.square === sq && (
                   <span
-                    className={`pointer-events-none absolute right-0.5 top-0.5 z-40 grid h-6 min-w-6 place-items-center rounded-full border border-white/80 px-1 text-[10px] font-black leading-none text-white shadow-lg ${moveGradeMarker.grade === "Brilliant" ? "bg-cyan-500" : moveGradeMarker.grade === "Great" ? "bg-emerald-600" : moveGradeMarker.grade === "Good" ? "bg-green-700" : moveGradeMarker.grade === "Inaccuracy" ? "bg-amber-500" : moveGradeMarker.grade === "Mistake" ? "bg-orange-600" : "bg-red-600"}`}
+                    className={`pointer-events-none absolute right-0.5 top-0.5 z-40 grid h-6 min-w-6 place-items-center rounded-full border border-white/80 px-1 text-[10px] font-black leading-none text-white shadow-lg ${moveGradeMarker.grade === "Excellent" ? "bg-fuchsia-600" : moveGradeMarker.grade === "Great" ? "bg-emerald-600" : moveGradeMarker.grade === "Good" ? "bg-green-700" : moveGradeMarker.grade === "Inaccuracy" ? "bg-amber-500" : moveGradeMarker.grade === "Mistake" ? "bg-orange-600" : "bg-red-600"}`}
                     title={moveGradeMarker.grade}
                     aria-label={moveGradeMarker.grade}
                   >
-                    {moveGradeMarker.grade === "Brilliant" ? "!!" : moveGradeMarker.grade === "Great" ? "!" : moveGradeMarker.grade === "Good" ? "✓" : moveGradeMarker.grade === "Inaccuracy" ? "?!" : moveGradeMarker.grade === "Mistake" ? "?" : "??"}
+                    {moveGradeMarker.grade === "Excellent" ? "★" : moveGradeMarker.grade === "Great" ? "!" : moveGradeMarker.grade === "Good" ? "✓" : moveGradeMarker.grade === "Inaccuracy" ? "?!" : moveGradeMarker.grade === "Mistake" ? "?" : "??"}
                   </span>
                 )}
                 {piece && (
