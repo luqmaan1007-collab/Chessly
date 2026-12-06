@@ -1,4 +1,6 @@
 import { Clock } from "lucide-react";
+import type { Color, PieceSymbol } from "chess.js";
+import { ChessPiece } from "@/components/chess/ChessPieces";
 import { formatClock } from "@/lib/chess/modes";
 import { getCountryFlag } from "@/lib/chess/countries";
 
@@ -19,6 +21,7 @@ interface PlayerBarProps {
   checksGiven?: number;
   showChecks?: boolean;
   materialDiff?: number;
+  capturedPieces?: { type: PieceSymbol; color: Color }[];
 }
 
 export function PlayerBar({
@@ -29,6 +32,7 @@ export function PlayerBar({
   checksGiven = 0,
   showChecks = false,
   materialDiff = 0,
+  capturedPieces = [],
 }: PlayerBarProps) {
   const initials = player.name
     .split(" ")
@@ -85,6 +89,15 @@ export function PlayerBar({
             )}
             {showChecks && (
               <span className="font-mono text-gold">Checks: {checksGiven}/3</span>
+            )}
+            {capturedPieces.length > 0 && (
+              <span className="ml-1 inline-flex min-w-0 items-center gap-0.5" aria-label={`${capturedPieces.length} captured pieces`}>
+                {capturedPieces.map((piece, index) => (
+                  <span key={`${piece.type}-${index}`} className="inline-flex h-5 w-4 items-center justify-center" title={`Captured ${piece.color === "w" ? "white" : "black"} ${piece.type}`}>
+                    <ChessPiece type={piece.type} color={piece.color} className="h-5 w-4" />
+                  </span>
+                ))}
+              </span>
             )}
           </div>
         </div>
