@@ -340,12 +340,13 @@ export function analyzeMoveForCoach(
   fenBefore: string,
   fenAfter: string,
   playedSan: string,
-  playerColor: "w" | "b"
+  playerColor: "w" | "b",
+  searchDepth = 2
 ): CoachFeedback {
   const before = new Chess(fenBefore);
   const after = new Chess(fenAfter);
 
-  const bestBefore = computeBestMove(fenBefore, { depth: 2 });
+  const bestBefore = computeBestMove(fenBefore, { depth: searchDepth });
   const evalAfter = evaluateBoard(after);
   const bestScore = bestBefore?.score ?? evalAfter;
 
@@ -355,12 +356,20 @@ export function analyzeMoveForCoach(
   let grade: CoachFeedback["grade"] = "Good";
   let summary = `${playedSan} keeps your position solid and active.`;
 
-  if (bestBefore && bestBefore.move.san === playedSan) {
+  const playedBestMove = Boolean(bestBefore && bestBefore.move.san === playedSan);
+  const movedPieceIsOffered = Boolean(
+    bestBefore && after.moves({ verbose: true }).some((reply) =>
+      reply.to === bestBefore.move.to && Boolean(reply.captured)
+    )
+  );
+  const isRareBrilliantSacrifice = playedBestMove && movedPieceIsOffered && diff <= 40;
+
+  if (isRareBrilliantSacrifice) {
     grade = "Brilliant";
-    summary = `Spot on! ${playedSan} is the top engine choice in this position.`;
-  } else if (diff <= 35) {
+    summary = `Exceptional find: ${playedSan} offers material while keeping the position sound. These are rare.`;
+  } else if (playedBestMove || diff <= 35) {
     grade = "Great";
-    summary = `Strong move with ${playedSan} — maintains full control of the board.`;
+    summary = `Strong move with ${playedSan} — the engine approves this precise choice.`;
   } else if (diff <= 90) {
     grade = "Good";
     summary = `Playable choice (${playedSan}). Watch central squares and piece coordination.`;

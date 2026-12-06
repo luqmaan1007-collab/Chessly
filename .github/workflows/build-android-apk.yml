@@ -2,6 +2,8 @@ name: Build Chessly Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
 
@@ -11,6 +13,15 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY || vars.VITE_FIREBASE_API_KEY }}
+      VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN || 'chey-c2f06.firebaseapp.com' }}
+      VITE_FIREBASE_DATABASE_URL: ${{ vars.VITE_FIREBASE_DATABASE_URL || 'https://chey-c2f06-default-rtdb.firebaseio.com' }}
+      VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID || 'chey-c2f06' }}
+      VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET || 'chey-c2f06.firebasestorage.app' }}
+      VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID || vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+      VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID || vars.VITE_FIREBASE_APP_ID }}
+      VITE_FIREBASE_CONTINUE_URL: ${{ vars.VITE_FIREBASE_CONTINUE_URL || 'https://chey-c2f06.firebaseapp.com/finishSignUp' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -18,8 +29,11 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24.12.0
           cache: npm
+
+      - name: Refresh npm lockfile for Capacitor App plugin
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -30,6 +44,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Type-check TypeScript
+        run: npx tsc --noEmit
+
+      - name: Run application tests
+        run: npm test
+
+      - name: Verify Firebase API key is configured
+        run: test -n "$VITE_FIREBASE_API_KEY" || (echo "::error::Set VITE_FIREBASE_API_KEY in GitHub Actions Secrets or Variables." && exit 1)
+
       - name: Build static Chessly web app
         run: npm run build
 
@@ -39,12 +62,25 @@ jobs:
       - name: Generate Android project
         run: npx cap add android
 
+      - name: Configure Firebase Android App Links
+        run: node scripts/configure-android-deep-links.mjs
+
       - name: Sync bundled web assets
         run: npx cap sync android
+
+      - name: Restore persistent debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: chessly-android-debug-keystore-v1
 
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug
+
+      - name: Print Android signing fingerprints for Firebase
+        working-directory: android
+        run: ./gradlew signingReport
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

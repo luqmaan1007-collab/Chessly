@@ -2,6 +2,7 @@ import { useState } from "react";
 import { X, Trophy, Upload, LogOut, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
+import { compressProfileImage } from "@/lib/profile-image";
 import { COUNTRIES, getCountryFlag } from "@/lib/chess/countries";
 
 interface AccountModalProps {
@@ -20,19 +21,17 @@ export function AccountModal({ open, onClose }: AccountModalProps) {
 
   if (!open) return null;
 
-  const handleAvatarFile = (file: File | undefined) => {
+  const handleAvatarFile = async (file: File | undefined) => {
     if (!file) return;
-    if (file.size > 512_000) {
-      toast.error("Please choose an image under 500 KB.");
-      return;
+    setBusy(true);
+    try {
+      setAvatarUrl(await compressProfileImage(file));
+      toast.success("Profile picture ready. Save your profile to apply it.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not compress this image.");
+    } finally {
+      setBusy(false);
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setAvatarUrl(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleSignIn = async (e: React.FormEvent) => {
