@@ -128,12 +128,10 @@ function ChesslyHome() {
     const saved = Number(window.localStorage.getItem("chessly-hints-remaining"));
     return Number.isFinite(saved) && saved >= 0 && saved <= 3 ? saved : 3;
   });
-  const [hintAdsWatched, setHintAdsWatched] = useState(() => typeof window === "undefined" ? 0 : Math.max(0, Math.min(1, Number(window.localStorage.getItem("chessly-hint-ads-watched")) || 0)));
   const [adBusy, setAdBusy] = useState(false);
   useEffect(() => {
     window.localStorage.setItem("chessly-hints-remaining", String(hintsRemaining));
-    window.localStorage.setItem("chessly-hint-ads-watched", String(hintAdsWatched));
-  }, [hintsRemaining, hintAdsWatched]);
+  }, [hintsRemaining]);
   const [moveSound, setMoveSound] = useState(true);
   const [gameCount, setGameCount] = useState(0);
   const [mobileNav, setMobileNav] = useState(false);
