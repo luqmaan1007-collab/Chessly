@@ -73,7 +73,7 @@ function ChesslyHome() {
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle("dark", theme === "dark");
-    root.dataset.theme = theme;
+    root.dataset["theme"] = theme;
     root.style.colorScheme = theme;
     window.localStorage.setItem("chessly-theme", theme);
   }, [theme]);
