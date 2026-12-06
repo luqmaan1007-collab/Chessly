@@ -3,12 +3,16 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   plugins: {
-    FirebaseAuthentication: {
-      authDomain: 'chey-c2f06.firebaseapp.com',
-      skipNativeAuth: true,
-      providers: ['google.com'],
+    SocialLogin: {
+      providers: {
+        google: true,
+        facebook: false,
+        apple: false,
+        twitter: false,
+      },
+      logLevel: 1,
     },
-  },
+  },  },
   appId: 'com.chessly.app',
   appName: 'Chessly',
   webDir: 'dist',
