@@ -2,7 +2,7 @@ import { Capacitor } from "@capacitor/core";
 import { AdMob, AdmobConsentStatus } from "@capacitor-community/admob";
 
 const REWARDED_UNIT_ID =
-  import.meta.env.VITE_ADMOB_REWARDED_AD_UNIT_ID ||
+  import.meta.env["VITE_ADMOB_REWARDED_AD_UNIT_ID"] ||
   "ca-app-pub-4928876343257599/7002877562";
 let initialization: Promise<boolean> | null = null;
 
