@@ -184,3 +184,59 @@
 @keyframes piece-arrive { 0% { opacity: .7; transform: translateY(-7%) scale(.82); } 65% { opacity: 1; transform: translateY(1%) scale(1.04); } 100% { transform: translateY(0) scale(1); } }
 .animate-piece-arrive { animation: piece-arrive 145ms cubic-bezier(.2,.8,.2,1); will-change: transform; }
 @media (prefers-reduced-motion: reduce) { .animate-piece-arrive, .animate-piece-square { animation: none !important; } }
+
+
+/* Chessly's independent visual language: ink, porcelain and persimmon. */
+:root, .dark {
+  --background: oklch(0.965 0.012 78);
+  --foreground: oklch(0.22 0.025 285);
+  --card: oklch(0.99 0.006 78);
+  --card-foreground: oklch(0.22 0.025 285);
+  --popover: oklch(0.99 0.006 78);
+  --popover-foreground: oklch(0.22 0.025 285);
+  --primary: oklch(0.62 0.19 35);
+  --primary-foreground: oklch(0.99 0.006 78);
+  --secondary: oklch(0.93 0.018 75);
+  --secondary-foreground: oklch(0.27 0.03 285);
+  --muted: oklch(0.93 0.018 75);
+  --muted-foreground: oklch(0.53 0.025 285);
+  --accent: oklch(0.91 0.035 45);
+  --accent-foreground: oklch(0.28 0.04 35);
+  --border: oklch(0.87 0.018 75);
+  --input: oklch(0.89 0.018 75);
+  --ring: oklch(0.62 0.19 35);
+  --sidebar: oklch(0.94 0.012 78);
+  --sidebar-foreground: oklch(0.22 0.025 285);
+  --sidebar-primary: oklch(0.62 0.19 35);
+  --sidebar-primary-foreground: oklch(0.99 0.006 78);
+  --sidebar-accent: oklch(0.91 0.035 45);
+  --sidebar-accent-foreground: oklch(0.28 0.04 35);
+  --sidebar-border: oklch(0.87 0.018 75);
+  --sidebar-ring: oklch(0.62 0.19 35);
+  --gold: oklch(0.76 0.13 75);
+  --gold-foreground: oklch(0.22 0.025 285);
+}
+body { background-image: radial-gradient(ellipse at 12% 0%, oklch(0.93 0.035 45 / .55), transparent 38%); }
+.chessly-header { background: oklch(0.965 0.012 78 / .9); border-bottom: 1px solid oklch(0.86 0.02 75); }
+.chessly-mark { width:40px;height:40px;display:grid;place-items:center;position:relative;border-radius:13px;background:#282238;color:#fff4e8;font:900 22px/1 "Space Grotesk",sans-serif;box-shadow:4px 4px 0 #f0a27f; }
+.chessly-mark span { position:absolute;right:-5px;bottom:-5px;color:#ed805d;font-size:15px;text-shadow:0 1px #282238; }
+.chessly-hero { position:relative;isolation:isolate;overflow:hidden;border:1px solid #3b3349;border-radius:28px;padding:26px;background:linear-gradient(112deg,#282238 0%,#393047 68%,#574052 100%);color:#fff8ef;box-shadow:0 18px 42px #30283b20; }
+.chessly-hero:after { content:"";position:absolute;z-index:-1;width:310px;height:310px;border:1px solid #ffffff20;border-radius:50%;right:-120px;top:-150px;box-shadow:0 0 0 28px #ffffff08,0 0 0 58px #ffffff06; }
+.chessly-hero-art { position:relative;display:grid;place-items:center;flex:0 0 118px;width:118px;height:142px;border:1px solid #ffffff30;border-radius:58px 58px 28px 28px;background:linear-gradient(145deg,#f3b18d,#d66e56);color:#34283e;transform:rotate(5deg); }
+.chessly-hero-art span { font-size:76px;line-height:1;transform:rotate(-5deg); }
+.chessly-hero-art i { position:absolute;right:5px;bottom:9px;font:700 10px "IBM Plex Mono",monospace;letter-spacing:.15em;font-style:normal; }
+.chessly-cta { display:inline-flex;align-items:center;gap:22px;border-radius:999px;background:#f2a17e;padding:12px 17px;color:#2d2638;font-size:13px;font-weight:900;transition:transform .2s,background .2s; }
+.chessly-cta:hover { transform:translateY(-2px);background:#ffc09e; }
+.chessly-chip { border:1px solid #ffffff30;border-radius:999px;background:#ffffff10;padding:7px 11px;color:#fff1e6;font-size:11px;font-weight:700; }
+.chessly-feature { display:flex;min-height:164px;align-items:flex-end;justify-content:space-between;border:1px solid var(--color-border);border-radius:22px;padding:19px;text-align:left;box-shadow:0 8px 24px #30283b0d;transition:transform .2s,box-shadow .2s; }
+.chessly-feature:hover { transform:translateY(-3px);box-shadow:0 14px 28px #30283b18; }
+.chessly-feature-puzzle { background:linear-gradient(145deg,#f4c9ad,#f7e4d3);color:#35283b;border-color:#e8c1a8; }
+.chessly-feature-learn { background:linear-gradient(145deg,#d9d4e9,#eeebf5);color:#30283b;border-color:#d4cde5; }
+.chessly-feature span { color:#59465b; }
+.chessly-match-card { display:flex;width:100%;align-items:center;gap:16px;border:1px solid var(--color-border);border-radius:22px;background:var(--color-card);padding:16px;text-align:left;box-shadow:0 8px 24px #30283b0b;transition:border-color .2s,transform .2s; }
+.chessly-match-card:hover { border-color:#dc8b6b;transform:translateY(-2px); }
+.chessly-panel { box-shadow:0 8px 24px #30283b08; }
+.chessly-bottom-nav { border-top:1px solid #e1d8ce;background:#fbf8f2f2; }
+.chessly-bottom-nav button { transition:color .15s,background .15s; }
+.chessly-bottom-nav button:active { background:#f3e5dc; }
+@media (max-width:420px) { .chessly-hero { padding:20px; } .chessly-hero-art { flex-basis:82px;width:82px;height:108px; } .chessly-hero-art span { font-size:55px; } }
