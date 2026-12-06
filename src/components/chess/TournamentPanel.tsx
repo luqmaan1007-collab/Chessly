@@ -157,7 +157,7 @@ export function TournamentPanel({ userId, profile, signedIn, onEnterRoom }: { us
         if (advancing.length === 1) {
           const champ = players.find(p => p.id === advancing[0]);
           await updateDoc(doc(db, "tournaments", t.id), { rounds, status: "finished", championId: advancing[0], championName: champ?.name ?? "Champion" });
-          await updateDoc(doc(db, "tournaments", t.id, "players", advancing[0]), { status: "winner" });
+          await updateDoc(doc(db, "tournaments", t.id, "players", advancing[0]!), { status: "winner" });
         } else {
           const next: Match[] = [];
           for (let i = 0; i < advancing.length; i += 2) {
