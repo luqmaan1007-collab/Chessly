@@ -28,7 +28,7 @@ import { compressProfileImage } from "@/lib/profile-image";
 
 export const Route = createFileRoute("/")({ component: ChesslyHome });
 type Screen = "dashboard" | "profile" | "playhub" | "bots" | "multiplayer" | "friends" | "leaderboard" | "coaches" | "lessons" | "game";
-type MoveRecord = { fenBefore: string; fenAfter: string; san: string; color: "w" | "b"; from: string; to: string; captured?: PieceSymbol };
+type MoveRecord = { fenBefore: string; fenAfter: string; san: string; color: "w" | "b"; from: string; to: string; captured?: PieceSymbol | undefined };
 type ReviewRecord = MoveRecord & { grade: string; summary: string };
 type Opponent = { name: string; elo: number; country: string; depth: number; aggression: number; positionalWeight: number; blunderRate: number };
 const MITTENS: Opponent = { name: "Mittens", elo: 1, country: "US", depth: 3, aggression: 1.35, positionalWeight: 1.35, blunderRate: 0 };
