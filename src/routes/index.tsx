@@ -293,8 +293,14 @@ function ChesslyHome() {
       if (result) {
         const game = new Chess(fen);
         try {
+          const before = fen;
           const move = game.move(result.move);
-          setFen(game.fen()); setLastMove({ from: move.from, to: move.to });
+          const after = game.fen();
+          setFen(after); setLastMove({ from: move.from, to: move.to });
+          setMoveRecords((records) => [...records, {
+            fenBefore: before, fenAfter: after, san: move.san, color: "b", from: move.from, to: move.to,
+          }]);
+          setClockMs((clocks) => ({ ...clocks, b: clocks.b + selectedTimeControl.incrementMs }));
           if (moveSound) playMoveSound(Boolean(move.captured));
         } catch { /* stale position */ }
       }
@@ -395,7 +401,8 @@ function ChesslyHome() {
   </div></div>;
 
   const moveHistory = moveRecords.map((move) => move.san);
-  const won = chess.isCheckmate() && chess.turn() !== myColor;
+  const resolvedWinner = winnerColor ?? (chess.isCheckmate() ? (chess.turn() === "w" ? "b" : "w") : null);
+  const won = resolvedWinner === myColor;
   const gradeColor = moveGrade?.grade === "Brilliant" ? "text-cyan-300" : moveGrade?.grade === "Blunder" || moveGrade?.grade === "Mistake" ? "text-red-400" : "text-emerald-300";
 
   return <div className="min-h-screen bg-background pb-24 text-foreground">
