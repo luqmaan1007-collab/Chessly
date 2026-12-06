@@ -11,7 +11,7 @@ import {
   logoutFirebase,
   observeFirebaseUser,
   sendEmailSignInLink,
-} from "../firebase-auth";
+} from "../firebase-auth.ts";
 
 export interface UserProfile {
   id: string;
