@@ -74,7 +74,11 @@ export async function signInWithGoogleFirebase(): Promise<void> {
 
 
 export async function initializeFirebaseAuth(): Promise<void> {
-  await setPersistence(getClientAuth(), browserLocalPersistence);
+  const auth = getClientAuth();
+  await setPersistence(auth, browserLocalPersistence);
+  // Do not let the app render the signed-out screen until Firebase has
+  // restored the persisted user from native/web storage.
+  await auth.authStateReady();
 }
 
 export async function sendEmailSignInLink(email: string): Promise<{ success: true; message: string }> {
