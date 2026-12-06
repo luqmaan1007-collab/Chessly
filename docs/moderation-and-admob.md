@@ -33,3 +33,15 @@ The Android debug workflow intentionally uses Google's demo rewarded ad unit in 
 - Set `VITE_ADMOB_MODE=production` only for a signed production release build.
 
 Production requests are configured as non-personalized and with the Teen maximum ad content rating. The app also requests under-age-of-consent treatment. These SDK settings do not replace the publisher's consent, privacy-policy, and age-appropriate-app obligations. Never click production ads while testing. AdMob publisher account eligibility requirements still apply; do not misstate age or bypass them.
+
+## Set the Chessly owner
+
+The designated owner account is `luqmaan1007@hotmail.com`. To grant it the trusted owner, admin, and moderator claims once, use a Firebase Admin service-account key stored outside the repository:
+
+```bash
+export GOOGLE_APPLICATION_CREDENTIALS="/absolute/path/to/chey-c2f06-service-account.json"
+export CHESSLY_OWNER_EMAIL="luqmaan1007@hotmail.com"
+node scripts/set-chessly-owner.mjs
+```
+
+The account must already exist in Firebase Authentication. The script looks up that exact email in project `chey-c2f06`, preserves any existing custom claims, and adds `admin: true`, `moderator: true`, and `chesslyOwner: true`. After running it, sign out and back in to refresh the ID token. Never commit or upload the service-account key.
