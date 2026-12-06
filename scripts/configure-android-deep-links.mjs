@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const manifestPath = "android/app/src/main/AndroidManifest.xml";
 let manifest = readFileSync(manifestPath, "utf8");
@@ -17,3 +17,23 @@ if (!manifest.includes('android:host="' + host + '"') || !manifest.includes('and
 }
 
 console.log("Firebase email-link App Link intent filter configured for " + host + "/__/auth/links");
+
+const googleServicesSource = "google-services.json";
+const googleServicesTarget = "android/app/google-services.json";
+if (!existsSync(googleServicesSource)) {
+  throw new Error("google-services.json is missing from the repository root.");
+}
+copyFileSync(googleServicesSource, googleServicesTarget);
+
+const variablesPath = "android/variables.gradle";
+if (!existsSync(variablesPath)) {
+  throw new Error("Could not find generated Android variables.gradle.");
+}
+let variables = readFileSync(variablesPath, "utf8");
+if (!variables.includes("rgcfaIncludeGoogle")) {
+  const extBlock = /ext\\s*\\{/;
+  if (!extBlock.test(variables)) throw new Error("Could not find ext block in android/variables.gradle.");
+  variables = variables.replace(extBlock, "ext {\\n    rgcfaIncludeGoogle = true\\n    androidxCredentialsVersion = '1.3.0'");
+  writeFileSync(variablesPath, variables);
+}
+console.log("Firebase Google services and native Google Sign-In configured.");
