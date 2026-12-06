@@ -10,7 +10,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { GAME_MODES, getInitialFenForMode, type GameModeId } from "@/lib/chess/modes";
 import type { MultiplayerGameRow } from "@/components/chess/MultiplayerLobby";
 
-type Friend = { id: string; display_name: string; avatar_url?: string | null; country?: string };
+type Friend = { id: string; display_name: string; avatar_url: string | null; country: string };
 type FriendRequest = { id: string; from_uid: string; to_uid: string; from_name: string; to_name: string; status: string };
 type InviteRow = MultiplayerGameRow & { invited_player_id: string };
 
