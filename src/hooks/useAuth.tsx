@@ -11,6 +11,7 @@ import {
   logoutFirebase,
   observeFirebaseUser,
   sendEmailSignInLink,
+  signInWithGoogleFirebase,
 } from "../firebase-auth.ts";
 
 export interface UserProfile {
@@ -46,6 +47,7 @@ interface AuthContextValue {
   emailLinkPending: boolean;
   signUp: (params: { email: string; displayName: string; country: string; avatarUrl?: string | null }) => Promise<{ error: string | null; needsConfirmation: boolean }>;
   signIn: (email: string) => Promise<{ error: string | null }>;
+  signInWithGoogle: () => Promise<{ error: string | null }>;
   completeEmailSignIn: (email: string) => Promise<{ error: string | null }>;
   continueAsGuest: () => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
@@ -187,6 +189,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const signInWithGoogle: AuthContextValue["signInWithGoogle"] = async () => {
+    try {
+      localStorage.removeItem(PENDING_SIGNUP_KEY);
+      await signInWithGoogleFirebase();
+      return { error: null };
+    } catch (error) {
+      const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+      if (code.includes("SIGN_IN_CANCELED") || code.includes("popup-closed-by-user")) {
+        return { error: null };
+      }
+      return { error: getErrorMessage(error) };
+    }
+  };
+
   const signUp: AuthContextValue["signUp"] = async ({ email, displayName, country, avatarUrl }) => {
     const normalizedEmail = email.trim().toLowerCase();
     try {
@@ -269,7 +285,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={{
-      user, isGuest, profile, loading, emailLinkPending, signUp, signIn, completeEmailSignIn,
+      user, isGuest, profile, loading, emailLinkPending, signUp, signIn, signInWithGoogle, completeEmailSignIn,
       continueAsGuest, signOut, updateProfile, recordGameResult, refreshProfile,
     }}>
       {children}
