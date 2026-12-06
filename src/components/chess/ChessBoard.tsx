@@ -235,7 +235,7 @@ export function ChessBoard({
                   <div
                     draggable={
                       interactive &&
-                      piece.color === chess.turn() &&
+                      (piece.color === chess.turn() || (premoveEnabled && piece.color === playerColor)) &&
                       (!playerColor || piece.color === playerColor)
                     }
                     onDragStart={(e) => {
