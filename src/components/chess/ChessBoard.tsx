@@ -1,10 +1,30 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { Chess, type Color, type PieceSymbol, type Square } from "chess.js";
 import { ChessPiece } from "./ChessPieces";
 import { KOTH_CENTER_SQUARES } from "@/lib/chess/modes";
 
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"] as const;
 const RANKS = ["8", "7", "6", "5", "4", "3", "2", "1"] as const;
+type AnnotationColor = "orange" | "green" | "red" | "blue";
+type ArrowAnnotation = { from: Square; to: Square; color: AnnotationColor };
+type SquareAnnotation = { square: Square; color: AnnotationColor };
+type AnnotationGesture = {
+  pointerId: number;
+  pointerType: string;
+  from: Square;
+  color: AnnotationColor;
+  startX: number;
+  startY: number;
+  active: boolean;
+};
+
+const ANNOTATION_COLORS: Record<AnnotationColor, string> = {
+  orange: "rgba(255, 170, 0, 0.82)",
+  green: "rgba(35, 190, 90, 0.78)",
+  red: "rgba(235, 55, 65, 0.78)",
+  blue: "rgba(45, 135, 245, 0.78)",
+};
 
 interface ChessBoardProps {
   fen: string;
@@ -36,6 +56,12 @@ export function ChessBoard({
     to: Square;
     color: Color;
   } | null>(null);
+  const [arrows, setArrows] = useState<ArrowAnnotation[]>([]);
+  const [squareAnnotations, setSquareAnnotations] = useState<SquareAnnotation[]>([]);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const gestureRef = useRef<AnnotationGesture | null>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const suppressClickRef = useRef(false);
 
   const chess = useMemo(() => {
     try {
@@ -45,6 +71,9 @@ export function ChessBoard({
     }
   }, [fen]);
 
+  const displayRanks = orientation === "w" ? RANKS : [...RANKS].reverse();
+  const displayFiles = orientation === "w" ? FILES : [...FILES].reverse();
+
   useEffect(() => {
     if (!pendingPremove || !playerColor || chess.turn() !== playerColor) return;
     const isLegal = chess.moves({ square: pendingPremove.from, verbose: true })
@@ -53,13 +82,15 @@ export function ChessBoard({
     setPendingPremove(null);
   }, [fen, pendingPremove, playerColor, chess, onMove]);
 
+  useEffect(() => () => {
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+  }, []);
+
   const legalTargets = useMemo(() => {
     if (!selectedSquare) return new Map<string, boolean>();
     const moves = chess.moves({ square: selectedSquare, verbose: true });
     const map = new Map<string, boolean>();
-    for (const m of moves) {
-      map.set(m.to, Boolean(m.captured));
-    }
+    for (const m of moves) map.set(m.to, Boolean(m.captured));
     return map;
   }, [chess, selectedSquare]);
 
@@ -72,16 +103,111 @@ export function ChessBoard({
       if (!row) continue;
       for (let c = 0; c < 8; c++) {
         const cell = row[c];
-        if (cell && cell.type === "k" && cell.color === turn) {
-          return cell.square;
-        }
+        if (cell && cell.type === "k" && cell.color === turn) return cell.square;
       }
     }
     return null;
   }, [chess]);
 
-  const displayRanks = orientation === "w" ? RANKS : [...RANKS].reverse();
-  const displayFiles = orientation === "w" ? FILES : [...FILES].reverse();
+  const clearAnnotations = () => {
+    setArrows([]);
+    setSquareAnnotations([]);
+  };
+
+  const squareAtPoint = (clientX: number, clientY: number): Square | null => {
+    const rect = boardRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+    const col = Math.floor(((clientX - rect.left) / rect.width) * 8);
+    const row = Math.floor(((clientY - rect.top) / rect.height) * 8);
+    if (col < 0 || col > 7 || row < 0 || row > 7) return null;
+    return `${displayFiles[col]}${displayRanks[row]}` as Square;
+  };
+
+  const annotationColorFromEvent = (event: ReactPointerEvent<HTMLDivElement>): AnnotationColor => {
+    if (event.ctrlKey || event.metaKey) return "red";
+    if (event.shiftKey) return "green";
+    if (event.altKey) return "blue";
+    return "orange";
+  };
+
+  const finishAnnotation = (to: Square | null) => {
+    const gesture = gestureRef.current;
+    if (!gesture?.active) return;
+    suppressClickRef.current = gesture.pointerType === "touch";
+    if (to) {
+      if (to === gesture.from) {
+        setSquareAnnotations((current) => {
+          const exists = current.some((item) => item.square === to && item.color === gesture.color);
+          return exists
+            ? current.filter((item) => !(item.square === to && item.color === gesture.color))
+            : [...current, { square: to, color: gesture.color }];
+        });
+      } else {
+        setArrows((current) => {
+          const exists = current.some((item) => item.from === gesture.from && item.to === to && item.color === gesture.color);
+          return exists
+            ? current.filter((item) => !(item.from === gesture.from && item.to === to && item.color === gesture.color))
+            : [...current, { from: gesture.from, to, color: gesture.color }];
+        });
+      }
+    }
+    gestureRef.current = null;
+  };
+
+  const handleBoardPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "mouse" && event.button === 0) {
+      clearAnnotations();
+      return;
+    }
+    const isRightClick = event.pointerType === "mouse" && event.button === 2;
+    const isTouch = event.pointerType === "touch";
+    if (!isRightClick && !isTouch) return;
+    const from = squareAtPoint(event.clientX, event.clientY);
+    if (!from) return;
+    if (isRightClick) event.preventDefault();
+    gestureRef.current = {
+      pointerId: event.pointerId,
+      pointerType: event.pointerType,
+      from,
+      color: annotationColorFromEvent(event),
+      startX: event.clientX,
+      startY: event.clientY,
+      active: isRightClick,
+    };
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable in older WebViews */ }
+    if (isTouch) {
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = setTimeout(() => {
+        if (gestureRef.current?.pointerId === event.pointerId) {
+          gestureRef.current.active = true;
+          suppressClickRef.current = true;
+        }
+      }, 360);
+    }
+  };
+
+  const handleBoardPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const gesture = gestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    if (gesture.pointerType === "touch" && !gesture.active) {
+      const distance = Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY);
+      if (distance > 12) {
+        if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+        gestureRef.current = null;
+      }
+      return;
+    }
+    if (gesture.active) event.preventDefault();
+  };
+
+  const handleBoardPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const gesture = gestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = null;
+    finishAnnotation(gesture.active ? squareAtPoint(event.clientX, event.clientY) : null);
+  };
 
   const attemptMove = (from: Square, to: Square) => {
     if (playerColor && chess.turn() !== playerColor && premoveEnabled) {
@@ -95,11 +221,8 @@ export function ChessBoard({
       return false;
     }
     const piece = chess.get(from);
-    if (
-      piece &&
-      piece.type === "p" &&
-      ((piece.color === "w" && to[1] === "8") || (piece.color === "b" && to[1] === "1"))
-    ) {
+    if (piece && piece.type === "p" &&
+      ((piece.color === "w" && to[1] === "8") || (piece.color === "b" && to[1] === "1"))) {
       const legal = chess.moves({ square: from, verbose: true }).some((m) => m.to === to);
       if (legal) {
         setPendingPromotion({ from, to, color: piece.color });
@@ -109,14 +232,33 @@ export function ChessBoard({
     }
     const ok = onMove(from, to);
     if (ok) {
-      try { const AudioCtx = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext; if (AudioCtx) { const ctx = new AudioCtx(); const osc = ctx.createOscillator(); const gain = ctx.createGain(); osc.type = "sine"; osc.frequency.setValueAtTime(620, ctx.currentTime); osc.frequency.exponentialRampToValueAtTime(390, ctx.currentTime + 0.075); gain.gain.setValueAtTime(0.055, ctx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.09); osc.connect(gain); gain.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.095); osc.onended = () => void ctx.close(); } } catch { /* audio is optional */ }
-
+      try {
+        const AudioCtx = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(620, ctx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(390, ctx.currentTime + 0.075);
+          gain.gain.setValueAtTime(0.055, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.09);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(); osc.stop(ctx.currentTime + 0.095);
+          osc.onended = () => void ctx.close();
+        }
+      } catch { /* audio is optional */ }
       setSelectedSquare(null);
     }
     return ok;
   };
 
   const handleSquareClick = (sq: Square) => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    clearAnnotations();
     if (!interactive) return;
     const piece = chess.get(sq);
     const turn = chess.turn();
@@ -136,7 +278,6 @@ export function ChessBoard({
       setSelectedSquare(piece?.color === playerColor ? sq : null);
       return;
     }
-
     if (selectedSquare) {
       if (selectedSquare === sq) {
         setSelectedSquare(null);
@@ -147,7 +288,6 @@ export function ChessBoard({
         return;
       }
     }
-
     if (piece && piece.color === turn && (!playerColor || piece.color === playerColor)) {
       setSelectedSquare(sq);
     } else {
@@ -155,8 +295,26 @@ export function ChessBoard({
     }
   };
 
+  const squareCenter = (sq: Square) => {
+    const col = displayFiles.indexOf(sq[0] as (typeof FILES)[number]);
+    const row = displayRanks.indexOf(sq[1] as (typeof RANKS)[number]);
+    return { x: (col + 0.5) * 125, y: (row + 0.5) * 125 };
+  };
+
   return (
-    <div className="relative w-full aspect-square select-none overflow-hidden rounded-lg border-2 border-border shadow-xl">
+    <div
+      ref={boardRef}
+      className="relative w-full aspect-square select-none overflow-hidden rounded-lg border-2 border-border shadow-xl touch-pan-y"
+      onPointerDown={handleBoardPointerDown}
+      onPointerMove={handleBoardPointerMove}
+      onPointerUp={handleBoardPointerUp}
+      onPointerCancel={() => {
+        if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+        gestureRef.current = null;
+      }}
+      onContextMenu={(event) => event.preventDefault()}
+    >
       <div className="grid h-full w-full grid-cols-8 grid-rows-8">
         {displayRanks.map((rank, rIdx) =>
           displayFiles.map((file, fIdx) => {
@@ -172,101 +330,93 @@ export function ChessBoard({
             const isLegalTarget = legalTargets.has(sq);
             const isCaptureTarget = legalTargets.get(sq) === true;
             const isKothCenter = highlightKoth && KOTH_CENTER_SQUARES.has(sq);
+            const annotations = squareAnnotations.filter((item) => item.square === sq);
 
             return (
               <button
                 key={sq}
                 type="button"
                 onClick={() => handleSquareClick(sq)}
-                onDragOver={(e) => {
-                  if (interactive) e.preventDefault();
-                }}
+                onDragOver={(e) => { if (interactive) e.preventDefault(); }}
                 onDrop={(e) => {
                   e.preventDefault();
                   if (!interactive) return;
                   const from = e.dataTransfer.getData("text/plain") as Square;
-                  if (from && from !== sq) {
-                    attemptMove(from, sq);
-                  }
+                  if (from && from !== sq) attemptMove(from, sq);
                 }}
                 aria-label={`Square ${sq}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : ""}`}
-                className={`relative flex items-center justify-center p-0.5 transition-colors duration-150 focus:outline-none ${isLastMove ? "animate-piece-square" : ""} ${
-                  isLight ? "bg-board-light" : "bg-board-dark"
-                }`}
+                className={`relative flex items-center justify-center p-0.5 transition-colors duration-150 focus:outline-none ${isLastMove ? "animate-piece-square" : ""} ${isLight ? "bg-board-light" : "bg-board-dark"}`}
               >
+                {annotations.map((item) => (
+                  <span key={item.color} className="pointer-events-none absolute inset-0 z-[5]" style={{ backgroundColor: ANNOTATION_COLORS[item.color] }} />
+                ))}
                 {pendingPremove && (pendingPremove.from === sq || pendingPremove.to === sq) && (
                   <span className="pointer-events-none absolute inset-0 ring-2 ring-inset ring-board-hint/80 bg-board-hint/15" />
                 )}
-                {isLastMove && (
-                  <span className="pointer-events-none absolute inset-0 bg-board-highlight/45" />
-                )}
-                {isSelected && (
-                  <span className="pointer-events-none absolute inset-0 bg-board-highlight/70" />
-                )}
-                {isHint && (
-                  <span className="pointer-events-none absolute inset-0 ring-4 ring-inset ring-board-hint/90 bg-board-hint/20" />
-                )}
-                {isCheckedKing && (
-                  <span className="pointer-events-none absolute inset-0 bg-destructive/65" />
-                )}
-                {isKothCenter && (
-                  <span className="pointer-events-none absolute inset-1 rounded-sm border-2 border-dashed border-gold/80" />
-                )}
-
+                {isLastMove && <span className="pointer-events-none absolute inset-0 bg-board-highlight/45" />}
+                {isSelected && <span className="pointer-events-none absolute inset-0 bg-board-highlight/70" />}
+                {isHint && <span className="pointer-events-none absolute inset-0 ring-4 ring-inset ring-board-hint/90 bg-board-hint/20" />}
+                {isCheckedKing && <span className="pointer-events-none absolute inset-0 bg-destructive/65" />}
+                {isKothCenter && <span className="pointer-events-none absolute inset-1 rounded-sm border-2 border-dashed border-gold/80" />}
                 {fIdx === 0 && (
-                  <span
-                    className={`pointer-events-none absolute left-1 top-0.5 text-[10px] font-bold leading-none ${
-                      isLight ? "text-board-dark" : "text-board-light"
-                    }`}
-                  >
-                    {rank}
-                  </span>
+                  <span className={`pointer-events-none absolute left-1 top-0.5 text-[10px] font-bold leading-none ${isLight ? "text-board-dark" : "text-board-light"}`}>{rank}</span>
                 )}
                 {rIdx === 7 && (
-                  <span
-                    className={`pointer-events-none absolute bottom-0.5 right-1 text-[10px] font-bold leading-none ${
-                      isLight ? "text-board-dark" : "text-board-light"
-                    }`}
-                  >
-                    {file}
-                  </span>
+                  <span className={`pointer-events-none absolute bottom-0.5 right-1 text-[10px] font-bold leading-none ${isLight ? "text-board-dark" : "text-board-light"}`}>{file}</span>
                 )}
-
                 {piece && (
                   <div
-                    draggable={
-                      interactive &&
-                      (piece.color === chess.turn() || (premoveEnabled && piece.color === playerColor)) &&
-                      (!playerColor || piece.color === playerColor)
-                    }
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData("text/plain", sq);
-                      setSelectedSquare(sq);
-                    }}
+                    draggable={interactive && (piece.color === chess.turn() || (premoveEnabled && piece.color === playerColor)) && (!playerColor || piece.color === playerColor)}
+                    onDragStart={(e) => { e.dataTransfer.setData("text/plain", sq); setSelectedSquare(sq); }}
                     className={`relative z-10 h-[90%] w-[90%] cursor-grab active:cursor-grabbing drop-shadow-sm ${lastMove?.to === sq ? "animate-piece-arrive" : ""}`}
                   >
                     <ChessPiece type={piece.type} color={piece.color} />
                   </div>
                 )}
-
-                {isLegalTarget && !isCaptureTarget && (
-                  <span className="pointer-events-none relative z-20 h-3.5 w-3.5 rounded-full bg-background/35" />
-                )}
-                {isLegalTarget && isCaptureTarget && (
-                  <span className="pointer-events-none absolute inset-1 z-20 rounded-full border-4 border-background/40" />
-                )}
+                {isLegalTarget && !isCaptureTarget && <span className="pointer-events-none relative z-20 h-3.5 w-3.5 rounded-full bg-background/35" />}
+                {isLegalTarget && isCaptureTarget && <span className="pointer-events-none absolute inset-1 z-20 rounded-full border-4 border-background/40" />}
               </button>
             );
           })
         )}
       </div>
 
+      <svg className="pointer-events-none absolute inset-0 z-30 h-full w-full" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          {arrows.map((arrow, index) => (
+            <marker key={`${arrow.from}-${arrow.to}-${arrow.color}-${index}`} id={`chessly-arrowhead-${index}`} markerWidth="16" markerHeight="16" refX="11" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+              <path d="M 0 0 L 12 6 L 0 12 z" fill={ANNOTATION_COLORS[arrow.color]} />
+            </marker>
+          ))}
+        </defs>
+        {arrows.map((arrow, index) => {
+          const start = squareCenter(arrow.from);
+          const end = squareCenter(arrow.to);
+          const dx = Math.abs(FILES.indexOf(arrow.to[0] as (typeof FILES)[number]) - FILES.indexOf(arrow.from[0] as (typeof FILES)[number]));
+          const dy = Math.abs(Number(arrow.to[1]) - Number(arrow.from[1]));
+          const isKnightMove = (dx === 1 && dy === 2) || (dx === 2 && dy === 1);
+          const path = isKnightMove
+            ? (dx === 1 ? `M ${start.x} ${start.y} L ${end.x} ${start.y} L ${end.x} ${end.y}` : `M ${start.x} ${start.y} L ${start.x} ${end.y} L ${end.x} ${end.y}`)
+            : `M ${start.x} ${start.y} L ${end.x} ${end.y}`;
+          return (
+            <path
+              key={`${arrow.from}-${arrow.to}-${arrow.color}-${index}`}
+              d={path}
+              fill="none"
+              stroke={ANNOTATION_COLORS[arrow.color]}
+              strokeWidth="13"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              markerEnd={`url(#chessly-arrowhead-${index})`}
+            />
+          );
+        })}
+      </svg>
+
       {pendingPromotion && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-background/75 backdrop-blur-xs">
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-background/75 backdrop-blur-xs">
           <div className="rounded-xl border border-border bg-card p-4 shadow-2xl">
-            <p className="mb-3 text-center text-sm font-semibold text-foreground">
-              Promote pawn to
-            </p>
+            <p className="mb-3 text-center text-sm font-semibold text-foreground">Promote pawn to</p>
             <div className="flex items-center gap-2">
               {(["q", "r", "b", "n"] as PieceSymbol[]).map((promo) => (
                 <button
