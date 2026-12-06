@@ -96,13 +96,16 @@ function ChesslyHome() {
     const key = `${record.fenAfter}|${record.san}`;
     if (lastGradedMoveRef.current.key === key) return;
     lastGradedMoveRef.current.key = key;
-    setMoveGrade({ grade: "Good", summary: "Move recorded — checking the position…", square: record.to, color: record.color });
+    // Never show a guessed "Good" badge while the engine is still evaluating.
+    // Clear the previous result so only the real engine grade is displayed.
+    setMoveGrade(null);
     window.setTimeout(() => {
       try {
         const feedback = analyzeMoveForCoach(record.fenBefore, record.fenAfter, record.san, record.color, 1, isChess960);
         setMoveGrade({ grade: feedback.grade, summary: feedback.summary, square: record.to, color: record.color });
       } catch (error) {
-        console.warn("Move grading failed; keeping the move marker visible.", error);
+        setMoveGrade(null);
+        console.warn("Move grading failed.", error);
       }
     }, 0);
   }, [lastGradedMoveRef, isChess960]);
