@@ -368,6 +368,7 @@ function ChesslyHome() {
   const chooseEngine = (engine: EngineProfile) => startNewGame({ name: engine.name, elo: engine.elo, country: "US", depth: engine.depth, aggression: engine.aggression, positionalWeight: engine.positionalWeight, blunderRate: engine.blunderRate });
   const chooseCoach = (coach: ChessCoach) => startNewGame({ name: coach.name, elo: coach.elo, country: coach.country, depth: 2, aggression: 1, positionalWeight: 1.1, blunderRate: coach.blunderRate });
   const enterRoom = (game: MultiplayerGameRow, color: "w"|"b") => {
+    lastGradedMoveRef.current.key = "";
     setRoomGame(game); setMyColor(color); setFen(game.current_fen); setLastMove(null); setMoveGrade(null);
     setClockMs({ w: game.white_time_ms, b: game.black_time_ms });
     setGameStarted(game.status === "active"); setEndReason(null); setWinnerColor(null); setLastEloChange(null);
