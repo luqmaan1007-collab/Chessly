@@ -425,7 +425,6 @@ function ChesslyHome() {
       const rewarded = await showRewardedHintAd();
       if (!rewarded) { toast.info("The ad did not grant a reward. No hints were added."); return; }
       setHintsRemaining((count) => Math.min(3, count + 3));
-      setHintAdsWatched(0);
       toast.success("Reward received! 3 hints added.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Rewarded ad is unavailable right now.");
