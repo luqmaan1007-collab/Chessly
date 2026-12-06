@@ -6,7 +6,7 @@ import { db } from "@/integrations/firebase/client";
 import {
   ArrowLeft, Bell, Bot, BookOpen, Crown, Gem, GraduationCap, House,
   Menu, Puzzle, RotateCcw, Swords, Trophy, UserCircle, Users, X,
-  Zap, Timer, Star, Sparkles, ShieldCheck, Volume2
+  Zap, Timer, Star, Sparkles, ShieldCheck, Volume2, Moon, Sun
 } from "lucide-react";
 import { toast } from "sonner";
 import { ChessBoard } from "@/components/chess/ChessBoard";
@@ -66,6 +66,17 @@ function ChesslyHome() {
   const [authBusy, setAuthBusy] = useState(false);
   const [screen, setScreen] = useState<Screen>("dashboard");
   const [accountOpen, setAccountOpen] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    if (typeof window === "undefined") return "dark";
+    return window.localStorage.getItem("chessly-theme") === "light" ? "light" : "dark";
+  });
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("dark", theme === "dark");
+    root.dataset.theme = theme;
+    root.style.colorScheme = theme;
+    window.localStorage.setItem("chessly-theme", theme);
+  }, [theme]);
   const [fen, setFen] = useState(() => new Chess().fen());
   const [lastMove, setLastMove] = useState<{from:string;to:string}|null>(null);
   const [opponent, setOpponent] = useState<Opponent>(MITTENS);
@@ -433,7 +444,7 @@ function ChesslyHome() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
         <div className="flex items-center gap-3"><div className="chessly-mark">C<span>♞</span></div><div><div className="font-display text-xl font-black tracking-tight">chessly</div><div className="text-[10px] uppercase tracking-[.2em] text-muted-foreground">Your chess, your pace</div></div></div>
         <nav className="chessly-desktop-nav hidden items-center gap-1 md:flex" aria-label="Main navigation">{[{id:"dashboard" as Screen,label:"Home"},{id:"playhub" as Screen,label:"Play"},{id:"lessons" as Screen,label:"Puzzles & Learn"},{id:"multiplayer" as Screen,label:"Online"},{id:"leaderboard" as Screen,label:"Rankings"}].map(item=><button key={item.id} type="button" aria-current={screen===item.id?"page":undefined} onClick={()=>nav(item.id)}>{item.label}</button>)}</nav>
-        <div className="flex items-center gap-2"><button onClick={()=>setAccountOpen(true)} className="rounded-full border border-border p-2"><Bell className="h-5 w-5"/></button><button onClick={()=>nav("profile")} className="flex items-center gap-2 rounded-full bg-secondary px-3 py-2 text-sm font-bold"><UserCircle className="h-5 w-5"/><span className="hidden sm:inline">{profile.display_name}</span></button></div>
+        <div className="flex items-center gap-2"><button type="button" onClick={()=>setTheme(value=>value==="dark"?"light":"dark")} aria-label={theme==="dark"?"Switch to light mode":"Switch to dark mode"} title={theme==="dark"?"Light mode":"Dark mode"} className="chessly-theme-toggle rounded-full border border-border p-2"><span className="sr-only">{theme==="dark"?"Light mode":"Dark mode"}</span>{theme==="dark"?<Sun className="h-5 w-5"/>:<Moon className="h-5 w-5"/>}</button><button onClick={()=>setAccountOpen(true)} className="rounded-full border border-border p-2"><Bell className="h-5 w-5"/></button><button onClick={()=>nav("profile")} className="flex items-center gap-2 rounded-full bg-secondary px-3 py-2 text-sm font-bold"><UserCircle className="h-5 w-5"/><span className="hidden sm:inline">{profile.display_name}</span></button></div>
       </div>
     </header>
 
@@ -460,7 +471,7 @@ function ChesslyHome() {
       {screen === "profile" && <div className="space-y-6">
         <div className="rounded-2xl border border-border bg-gradient-to-br from-[#3a342c] to-card p-5"><div className="flex items-center gap-4"><div className="grid h-24 w-24 place-items-center overflow-hidden rounded-2xl bg-secondary text-6xl">{profile.avatar_url ? <img src={profile.avatar_url} alt={profile.display_name || "Player"} className="h-full w-full object-cover"/> : "♟"}</div><div><h1 className="text-2xl font-black">{profile.display_name} 🇸🇪</h1><p className="text-sm text-muted-foreground">{isGuest ? "Guest account" : "Chess player"}</p><p className="mt-2 text-xs text-muted-foreground">Joined this session</p></div></div><div className="mt-5 grid grid-cols-3 gap-2 text-center"><div><b>{profile.games_played}</b><p className="text-xs text-muted-foreground">Games</p></div><div><b>{profile.wins}</b><p className="text-xs text-muted-foreground">Wins</p></div><div><b>{profile.draws}</b><p className="text-xs text-muted-foreground">Draws</p></div></div></div>
         <section className="rounded-2xl border border-border bg-card p-4"><h2 className="mb-4 text-lg font-black">Ratings</h2><div className="grid grid-cols-2 gap-3">{[{name:"Bullet",v:profile.elo_bullet,icon:"🚀"},{name:"Blitz",v:profile.elo_blitz,icon:"⚡"},{name:"Rapid",v:profile.elo_rapid,icon:"⏱️"},{name:"Daily",v:profile.elo_classical,icon:"☀️"}].map(x=><div key={x.name} className="rounded-xl bg-secondary/70 p-4"><div className="text-2xl">{x.icon}</div><div className="mt-1 text-xl font-black">{x.v}</div><div className="text-sm text-muted-foreground">{x.name}</div></div>)}</div></section>
-        <section className="rounded-2xl border border-border bg-card p-4"><h2 className="font-black">Settings</h2><button onClick={()=>setMoveSound(v=>!v)} className="mt-3 flex w-full items-center justify-between rounded-xl bg-secondary p-3"><span className="flex items-center gap-2"><Volume2/> Move sound effects</span><b>{moveSound?"On":"Off"}</b></button><button onClick={()=>setAccountOpen(true)} className="mt-2 w-full rounded-xl border border-border p-3 text-left font-semibold">Account settings</button></section>
+        <section className="rounded-2xl border border-border bg-card p-4"><h2 className="font-black">Settings</h2><button onClick={()=>setMoveSound(v=>!v)} className="mt-3 flex w-full items-center justify-between rounded-xl bg-secondary p-3"><span className="flex items-center gap-2"><Volume2/> Move sound effects</span><b>{moveSound?"On":"Off"}</b></button><button onClick={()=>setTheme(v=>v==="dark"?"light":"dark")} className="mt-2 flex w-full items-center justify-between rounded-xl border border-border bg-card p-3 text-left"><span className="flex items-center gap-2">{theme==="dark"?<Sun/>:<Moon/>} Appearance</span><b>{theme==="dark"?"Dark mode":"Light mode"}</b></button><button onClick={()=>setAccountOpen(true)} className="mt-2 w-full rounded-xl border border-border p-3 text-left font-semibold">Account settings</button></section>
       </div>}
 
       {screen === "playhub" && <div className="space-y-5"><button onClick={()=>nav("dashboard")} className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground"><ArrowLeft size={18}/> Dashboard</button><div><p className="text-xs font-bold uppercase tracking-widest text-primary">Choose your game</p><h1 className="text-3xl font-black">Play chess</h1><p className="text-sm text-muted-foreground">Play bots offline or challenge real players online.</p></div><div className="rounded-2xl border border-border bg-card p-4"><label className="mb-2 block text-sm font-bold">Time control</label><select value={selectedTimeControl.id} onChange={(e) => { const preset = GAME_MODES.flatMap((mode) => mode.presets).find((item) => item.id === e.target.value); if (preset) setSelectedTimeControl(preset); }} className="w-full rounded-xl border border-border bg-background px-3 py-3">{GAME_MODES.flatMap((mode) => mode.presets).map((preset) => <option key={preset.id} value={preset.id}>{modeLabel(preset.mode)} · {preset.label}</option>)}</select></div><div className="grid gap-4 sm:grid-cols-2"><button onClick={()=>nav("multiplayer")} className="rounded-2xl border border-border bg-card p-6 text-left transition hover:border-primary"><Users className="h-9 w-9 text-primary"/><h2 className="mt-4 text-2xl font-black">Multiplayer</h2><p className="mt-1 text-sm text-muted-foreground">Find a real player or wait for someone to join.</p></button><button onClick={()=>nav("bots")} className="rounded-2xl border border-border bg-card p-6 text-left transition hover:border-primary"><Bot className="h-9 w-9 text-primary"/><h2 className="mt-4 text-2xl font-black">Bots</h2><p className="mt-1 text-sm text-muted-foreground">Choose a bot, from beginner to advanced.</p></button></div><button onClick={()=>startNewGame(MITTENS)} className="w-full rounded-2xl bg-primary py-4 font-black text-primary-foreground">Challenge Mittens · 1 Elo</button></div>}
