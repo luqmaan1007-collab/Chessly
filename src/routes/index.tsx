@@ -284,7 +284,7 @@ function ChesslyHome() {
   }, [selectedTimeControl]);
 
   const makeMove = useCallback((from: Square, to: Square, promotion?: PieceSymbol) => {
-    if (thinking || isGameOver || (roomGame && (roomGame.status !== "active" || turn !== myColor))) return false;
+    if (thinking || isGameOver || turn !== myColor || (roomGame && roomGame.status !== "active")) return false;
     const before = fen;
     const game = new Chess(fen);
     try {
