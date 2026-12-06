@@ -97,49 +97,45 @@ export function TournamentPanel({ userId, profile, signedIn, onEnterRoom }: { us
   }
 
   async function openMatch(t: Tournament, match: Match) {
-    if (!signedIn || !match.playerB) return;
+    if (!signedIn || !match.playerB || (userId !== match.playerA && userId !== match.playerB)) return;
     setBusy(true);
     try {
-      if (!match.gameId && userId === match.playerA) {
+      const roomCode = match.roomCode ?? ("T" + t.id.replace(/[^a-z0-9]/gi,"").slice(0,2) + match.id.replace(/[^a-z0-9]/gi,"").slice(0,3)).toUpperCase();
+      const existing = await getDocs(query(collection(db,"multiplayer_games"),where("room_code","==",roomCode)));
+      if (existing.empty) {
+        if (userId !== match.playerA) throw new Error("The first player in this pairing must create the match room.");
         const modeCfg = GAME_MODES.find(m => m.id === t.mode) ?? GAME_MODES[1]!;
         const preset = modeCfg.presets.find(p => p.id === t.timeControl) ?? modeCfg.presets[0]!;
         const fen = getInitialFenForMode(t.mode);
-        const code = Math.random().toString(36).slice(2,8).toUpperCase();
         const elo = profile[modeCfg.eloCategory];
         const ref = await addDoc(collection(db,"multiplayer_games"), {
-          room_code: code, mode: t.mode, time_control: preset.id, status: "waiting",
+          room_code: roomCode, mode: t.mode, time_control: preset.id, status: "waiting",
           white_player_id: userId, white_name: profile.display_name, white_elo: elo, white_country: profile.country,
           black_player_id: null, black_name: "", black_elo: 100, black_country: "",
           initial_fen: fen, current_fen: fen, moves: [], white_time_ms: preset.baseMs, black_time_ms: preset.baseMs,
           white_checks: 0, black_checks: 0, winner: null, result_reason: null,
           created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
         });
-        await updateDoc(doc(db,"tournaments",t.id), { rounds: t.rounds.map((round,i)=>i===t.currentRound-1?round.map(m=>m.id===match.id?{...m,gameId:ref.id,roomCode:code}:m):round) });
-        const game = { id:ref.id, room_code:code, mode:t.mode, time_control:preset.id, status:"waiting", white_player_id:userId, white_name:profile.display_name, white_elo:elo, white_country:profile.country, black_player_id:null, black_name:"", black_elo:100, black_country:"", initial_fen:fen, current_fen:fen, moves:[], white_time_ms:preset.baseMs, black_time_ms:preset.baseMs, white_checks:0, black_checks:0, winner:null, result_reason:null } as MultiplayerGameRow;
+        const game = { id:ref.id, room_code:roomCode, mode:t.mode, time_control:preset.id, status:"waiting", white_player_id:userId, white_name:profile.display_name, white_elo:elo, white_country:profile.country, black_player_id:null, black_name:"", black_elo:100, black_country:"", initial_fen:fen, current_fen:fen, moves:[], white_time_ms:preset.baseMs, black_time_ms:preset.baseMs, white_checks:0, black_checks:0, winner:null, result_reason:null } as MultiplayerGameRow;
         onEnterRoom(game,"w");
-      } else if (match.roomCode && (userId === match.playerA || userId === match.playerB)) {
-        const result = await getDocs(query(collection(db,"multiplayer_games"),where("room_code","==",match.roomCode)));
-        if (result.empty) throw new Error("The match room could not be found.");
-        const snap = result.docs[0]!;
+      } else {
+        const snap = existing.docs[0]!;
         const data = snap.data() as MultiplayerGameRow;
         if (data.white_player_id === userId) onEnterRoom({ ...data,id:snap.id },"w");
         else {
           const joined = await runTransaction(db,async transaction=>{
-            const fresh=await transaction.get(doc(db,"multiplayer_games",snap.id));
+            const ref=doc(db,"multiplayer_games",snap.id);
+            const fresh=await transaction.get(ref);
             if(!fresh.exists()) throw new Error("Match room no longer exists.");
             const current=fresh.data() as MultiplayerGameRow;
             if(current.status!=="waiting"||current.black_player_id) throw new Error("The match has already started.");
             const modeCfg=GAME_MODES.find(m=>m.id===current.mode)??GAME_MODES[1]!;
             const patch={status:"active",black_player_id:userId,black_name:profile.display_name,black_elo:profile[modeCfg.eloCategory],black_country:profile.country,updated_at:new Date().toISOString()};
-            transaction.update(doc(db,"multiplayer_games",snap.id),patch);
+            transaction.update(ref,patch);
             return {...current,...patch,id:snap.id} as MultiplayerGameRow;
           });
           onEnterRoom(joined,"b");
         }
-      } else if (match.roomCode) {
-        toast.error("Only the two players in this bracket match can enter it.");
-      } else {
-        toast.info("The first player in this pairing must create the match room.");
       }
     } catch(e) { toast.error(e instanceof Error?e.message:"Could not open match."); }
     finally { setBusy(false); }
@@ -194,7 +190,7 @@ export function TournamentPanel({ userId, profile, signedIn, onEnterRoom }: { us
     {selected && <section className="space-y-4 rounded-2xl border border-primary/30 bg-card p-4">
       <div className="flex items-start justify-between gap-2"><div><p className="text-xs font-bold uppercase tracking-widest text-primary">{selected.status} · {selected.mode}</p><h2 className="text-2xl font-black">{selected.title}</h2><p className="text-xs text-muted-foreground">Hosted by {selected.hostName} · {selected.timeControl} · {players.length}/{selected.playerLimit} players</p></div><button onClick={()=>setSelected(null)} className="text-sm font-bold text-muted-foreground">Close</button></div>
       {selected.status==="registration" && <div className="flex flex-wrap gap-2">{!mine && <button disabled={busy||players.length>=selected.playerLimit} onClick={()=>void joinTournament(selected)} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground disabled:opacity-50">Join tournament</button>}{selected.hostId===userId && <button disabled={busy||players.length<2} onClick={()=>void startTournament(selected)} className="rounded-xl border border-primary px-4 py-2 font-bold text-primary">Start tournament</button>}</div>}
-      {selected.status!=="registration" && <div className="space-y-3"><h3 className="font-black">Bracket</h3>{selected.rounds.map((round,i)=><div key={i} className="space-y-2"><p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Round {i+1}</p>{round.map(match=><div key={match.id} className="rounded-xl border border-border bg-background p-3"><div className="flex items-center justify-between gap-2 text-sm"><span className={match.winnerId===match.playerA?"font-black text-primary":"font-semibold"}>{match.playerAName}</span><span className="text-xs text-muted-foreground">VS</span><span className={match.winnerId===match.playerB?"font-black text-primary":"font-semibold"}>{match.playerBName}</span></div>{match.status==="pending" && match.playerB && (userId===match.playerA||userId===match.playerB) && <button disabled={busy} onClick={()=>void openMatch(selected,match)} className="mt-2 w-full rounded-lg border border-primary px-3 py-2 text-xs font-bold text-primary">{match.roomCode?(userId===match.playerA?"Open match room":"Join match room"):"Create / open match room"}</button>}{match.status==="pending" && selected.hostId===userId && <div className="mt-2 flex gap-2"><button disabled={busy} onClick={()=>void reportWinner(selected,match,match.playerA)} className="flex-1 rounded-lg bg-primary/15 p-2 text-xs font-bold">Winner: {match.playerAName}</button>{match.playerB && <button disabled={busy} onClick={()=>void reportWinner(selected,match,match.playerB!)} className="flex-1 rounded-lg bg-primary/15 p-2 text-xs font-bold">Winner: {match.playerBName}</button>}</div>}{match.status==="completed"&&<p className="mt-2 text-xs font-bold text-primary">Winner: {match.winnerId===match.playerA?match.playerAName:match.playerBName}</p>}</div>)}</div>)}</div>}
+      {selected.status!=="registration" && <div className="space-y-3"><h3 className="font-black">Bracket</h3>{selected.rounds.map((round,i)=><div key={i} className="space-y-2"><p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Round {i+1}</p>{round.map(match=><div key={match.id} className="rounded-xl border border-border bg-background p-3"><div className="flex items-center justify-between gap-2 text-sm"><span className={match.winnerId===match.playerA?"font-black text-primary":"font-semibold"}>{match.playerAName}</span><span className="text-xs text-muted-foreground">VS</span><span className={match.winnerId===match.playerB?"font-black text-primary":"font-semibold"}>{match.playerBName}</span></div>{match.status==="pending" && match.playerB && (userId===match.playerA||userId===match.playerB) && <button disabled={busy} onClick={()=>void openMatch(selected,match)} className="mt-2 w-full rounded-lg border border-primary px-3 py-2 text-xs font-bold text-primary">{userId===match.playerA?"Create / open match room":"Join match room"}</button>}{match.status==="pending" && selected.hostId===userId && <div className="mt-2 flex gap-2"><button disabled={busy} onClick={()=>void reportWinner(selected,match,match.playerA)} className="flex-1 rounded-lg bg-primary/15 p-2 text-xs font-bold">Winner: {match.playerAName}</button>{match.playerB && <button disabled={busy} onClick={()=>void reportWinner(selected,match,match.playerB!)} className="flex-1 rounded-lg bg-primary/15 p-2 text-xs font-bold">Winner: {match.playerBName}</button>}</div>}{match.status==="completed"&&<p className="mt-2 text-xs font-bold text-primary">Winner: {match.winnerId===match.playerA?match.playerAName:match.playerBName}</p>}</div>)}</div>)}</div>}
       {selected.championName && <div className="rounded-xl bg-primary/10 p-4 text-center"><Trophy className="mx-auto h-8 w-8 text-primary"/><p className="mt-2 text-xs font-bold uppercase tracking-widest">Tournament champion</p><p className="text-2xl font-black">{selected.championName}</p></div>}
       <div><h3 className="mb-2 flex items-center gap-2 font-black"><Users size={18}/> Player results</h3><div className="space-y-2">{players.map(p=><div key={p.id} className="flex items-center gap-3 rounded-lg bg-background p-2"><div className="grid h-9 w-9 place-items-center overflow-hidden rounded-full bg-secondary font-bold">{p.avatarUrl?<img src={p.avatarUrl} alt="" className="h-full w-full object-cover"/>:p.name.slice(0,1).toUpperCase()}</div><span className="min-w-0 flex-1 truncate text-sm font-semibold">{p.name}{p.id===userId?" (You)":""}</span><span className="text-xs text-muted-foreground">{p.wins}W · {p.losses}L</span><span className={p.status==="eliminated"?"text-xs font-bold text-destructive":p.status==="winner"?"text-xs font-bold text-primary":"text-xs font-bold"}>{p.status}</span></div>)}</div></div>
     </section>}
