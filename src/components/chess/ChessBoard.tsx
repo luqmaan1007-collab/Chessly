@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Chess, type Color, type PieceSymbol, type Square } from "chess.js";
 import { ChessPiece } from "./ChessPieces";
 import { KOTH_CENTER_SQUARES } from "@/lib/chess/modes";
@@ -14,6 +14,7 @@ interface ChessBoardProps {
   lastMove?: { from: string; to: string } | null;
   hintMove?: { from: string; to: string } | null;
   highlightKoth?: boolean;
+  premoveEnabled?: boolean;
   onMove: (from: Square, to: Square, promotion?: PieceSymbol) => boolean;
 }
 
@@ -25,9 +26,11 @@ export function ChessBoard({
   lastMove,
   hintMove,
   highlightKoth = false,
+  premoveEnabled = false,
   onMove,
 }: ChessBoardProps) {
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
+  const [pendingPremove, setPendingPremove] = useState<{ from: Square; to: Square } | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<{
     from: Square;
     to: Square;
@@ -41,6 +44,14 @@ export function ChessBoard({
       return new Chess();
     }
   }, [fen]);
+
+  useEffect(() => {
+    if (!pendingPremove || !playerColor || chess.turn() !== playerColor) return;
+    const isLegal = chess.moves({ square: pendingPremove.from, verbose: true })
+      .some((move) => move.to === pendingPremove.to);
+    if (isLegal) onMove(pendingPremove.from, pendingPremove.to);
+    setPendingPremove(null);
+  }, [fen, pendingPremove, playerColor, chess, onMove]);
 
   const legalTargets = useMemo(() => {
     if (!selectedSquare) return new Map<string, boolean>();
@@ -73,6 +84,16 @@ export function ChessBoard({
   const displayFiles = orientation === "w" ? FILES : [...FILES].reverse();
 
   const attemptMove = (from: Square, to: Square) => {
+    if (playerColor && chess.turn() !== playerColor && premoveEnabled) {
+      const piece = chess.get(from);
+      const target = chess.get(to);
+      if (piece?.color === playerColor && target?.color !== playerColor && from !== to) {
+        setPendingPremove({ from, to });
+        setSelectedSquare(null);
+        return true;
+      }
+      return false;
+    }
     const piece = chess.get(from);
     if (
       piece &&
@@ -98,7 +119,22 @@ export function ChessBoard({
     if (!interactive) return;
     const piece = chess.get(sq);
     const turn = chess.turn();
-    if (playerColor && turn !== playerColor) return;
+    if (playerColor && turn !== playerColor) {
+      if (!premoveEnabled) return;
+      if (selectedSquare) {
+        if (selectedSquare === sq) {
+          setSelectedSquare(null);
+          return;
+        }
+        if (piece?.color !== playerColor) {
+          setPendingPremove({ from: selectedSquare, to: sq });
+          setSelectedSquare(null);
+          return;
+        }
+      }
+      setSelectedSquare(piece?.color === playerColor ? sq : null);
+      return;
+    }
 
     if (selectedSquare) {
       if (selectedSquare === sq) {
@@ -157,6 +193,9 @@ export function ChessBoard({
                   isLight ? "bg-board-light" : "bg-board-dark"
                 }`}
               >
+                {pendingPremove && (pendingPremove.from === sq || pendingPremove.to === sq) && (
+                  <span className="pointer-events-none absolute inset-0 ring-2 ring-inset ring-board-hint/80 bg-board-hint/15" />
+                )}
                 {isLastMove && (
                   <span className="pointer-events-none absolute inset-0 bg-board-highlight/45" />
                 )}
@@ -203,7 +242,7 @@ export function ChessBoard({
                       e.dataTransfer.setData("text/plain", sq);
                       setSelectedSquare(sq);
                     }}
-                    className="relative z-10 h-[90%] w-[90%] cursor-grab active:cursor-grabbing drop-shadow-sm"
+                    className={`relative z-10 h-[90%] w-[90%] cursor-grab active:cursor-grabbing drop-shadow-sm ${lastMove?.to === sq ? "animate-piece-arrive" : ""}`}
                   >
                     <ChessPiece type={piece.type} color={piece.color} />
                   </div>
