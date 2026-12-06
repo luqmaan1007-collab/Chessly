@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { Chess, type Color, type PieceSymbol, type Square } from "chess.js";
+import { type Color, type PieceSymbol, type Square } from "chess.js";
+import { createChess } from "@/lib/chess/game";
 import { ChessPiece } from "./ChessPieces";
 import { KOTH_CENTER_SQUARES } from "@/lib/chess/modes";
 
@@ -29,6 +30,7 @@ const ANNOTATION_COLORS: Record<AnnotationColor, string> = {
 interface ChessBoardProps {
   fen: string;
   orientation: Color;
+  chess960?: boolean;
   interactive: boolean;
   playerColor?: Color;
   lastMove?: { from: string; to: string } | null;
@@ -42,6 +44,7 @@ interface ChessBoardProps {
 function ChessBoardView({
   fen,
   orientation,
+  chess960 = false,
   interactive,
   playerColor,
   lastMove,
@@ -68,11 +71,11 @@ function ChessBoardView({
 
   const chess = useMemo(() => {
     try {
-      return new Chess(fen);
+      return createChess(fen, chess960);
     } catch {
-      return new Chess();
+      return createChess(undefined, chess960);
     }
-  }, [fen]);
+  }, [fen, chess960]);
 
   const displayRanks = orientation === "w" ? RANKS : [...RANKS].reverse();
   const displayFiles = orientation === "w" ? FILES : [...FILES].reverse();
