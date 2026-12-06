@@ -46,18 +46,18 @@ export async function fetchLeaderboard(rating: LeaderboardRating): Promise<Leade
     const data = item.data();
     return {
       id: item.id,
-      display_name: typeof data.display_name === "string" ? data.display_name : "Chess Player",
-      avatar_url: typeof data.avatar_url === "string" ? data.avatar_url : null,
-      country: typeof data.country === "string" ? data.country : "SE",
-      elo_bullet: Number(data.elo_bullet ?? 100),
-      elo_blitz: Number(data.elo_blitz ?? 100),
-      elo_rapid: Number(data.elo_rapid ?? 100),
-      elo_classical: Number(data.elo_classical ?? 100),
-      elo_fischer: Number(data.elo_fischer ?? 100),
-      games_played: Number(data.games_played ?? 0),
-      wins: Number(data.wins ?? 0),
-      losses: Number(data.losses ?? 0),
-      draws: Number(data.draws ?? 0),
+      display_name: typeof data["display_name"] === "string" ? data["display_name"] : "Chess Player",
+      avatar_url: typeof data["avatar_url"] === "string" ? data["avatar_url"] : null,
+      country: typeof data["country"] === "string" ? data["country"] : "SE",
+      elo_bullet: Number(data["elo_bullet"] ?? 100),
+      elo_blitz: Number(data["elo_blitz"] ?? 100),
+      elo_rapid: Number(data["elo_rapid"] ?? 100),
+      elo_classical: Number(data["elo_classical"] ?? 100),
+      elo_fischer: Number(data["elo_fischer"] ?? 100),
+      games_played: Number(data["games_played"] ?? 0),
+      wins: Number(data["wins"] ?? 0),
+      losses: Number(data["losses"] ?? 0),
+      draws: Number(data["draws"] ?? 0),
     };
   });
 }
