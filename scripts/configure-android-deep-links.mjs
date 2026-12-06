@@ -3,15 +3,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 const manifestPath = "android/app/src/main/AndroidManifest.xml";
 let manifest = readFileSync(manifestPath, "utf8");
 
-// Capacitor templates may use either ".MainActivity" or a fully-qualified
-// activity name, depending on the Android template/plugin version.
-const activityPattern = /<activity\\b(?=[^>]*\\bandroid:name=["'][^"']*MainActivity["'])[^>]*>/;
+// Capacitor templates can use a relative or fully-qualified MainActivity name.
+const activityPattern = /<activity\b(?=[^>]*\bandroid:name=["'][^"']*MainActivity["'])[^>]*>/;
 const activity = manifest.match(activityPattern);
 
 if (!activity) {
-  const activities = [...manifest.matchAll(/<activity\\b[^>]*>/g)]
+  const activities = [...manifest.matchAll(/<activity\b[^>]*>/g)]
     .map(([tag]) => tag)
-    .join("\\n");
+    .join("\n");
   throw new Error(
     "Could not find Capacitor MainActivity in AndroidManifest.xml. " +
     "Found activity declarations: " + (activities || "(none)")
@@ -20,7 +19,8 @@ if (!activity) {
 
 const host = "chey-c2f06.firebaseapp.com";
 const pathPrefix = "/__/auth/links";
-const hasMatchingLink = manifest.includes('android:host="' + host + '"') &&
+const hasMatchingLink =
+  manifest.includes('android:host="' + host + '"') &&
   manifest.includes('android:pathPrefix="' + pathPrefix + '"');
 
 if (!hasMatchingLink) {
