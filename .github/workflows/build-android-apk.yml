@@ -65,6 +65,21 @@ jobs:
       - name: Configure Firebase Android App Links
         run: node scripts/configure-android-deep-links.mjs
 
+      - name: Align AndroidX Browser dependency versions
+        working-directory: android
+        run: |
+          cat >> build.gradle <<'GRADLE'
+
+          // capgo social login requires 1.9.0, while androidbrowserhelper 2.5.0
+          // contributes a strict 1.4.0 constraint. Keep every Android
+          // configuration on the newer compatible BrowserX version.
+          allprojects {
+              configurations.configureEach {
+                  resolutionStrategy.force 'androidx.browser:browser:1.9.0'
+              }
+          }
+          GRADLE
+
       - name: Sync bundled web assets
         run: npx cap sync android
 
