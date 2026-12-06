@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { Chess, type Color, type PieceSymbol, type Square } from "chess.js";
 import { ChessPiece } from "./ChessPieces";
@@ -38,7 +38,7 @@ interface ChessBoardProps {
   onMove: (from: Square, to: Square, promotion?: PieceSymbol) => boolean;
 }
 
-export function ChessBoard({
+function ChessBoardView({
   fen,
   orientation,
   interactive,
@@ -438,3 +438,5 @@ export function ChessBoard({
     </div>
   );
 }
+
+export const ChessBoard = memo(ChessBoardView);
