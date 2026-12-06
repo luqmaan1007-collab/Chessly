@@ -36,7 +36,7 @@ interface ChessBoardProps {
   highlightKoth?: boolean;
   premoveEnabled?: boolean;
   moveGradeMarker?: { square: string; grade: string } | null;
-  onMove: (from: Square, to: Square, promotion?: PieceSymbol) => boolean;
+  onMove: (from: Square, to: Square, promotion?: PieceSymbol, isPremove?: boolean) => boolean;
 }
 
 function ChessBoardView({
@@ -87,7 +87,7 @@ function ChessBoardView({
 
     setPendingPremove(null);
     setSelectedSquare(null);
-    if (isLegal) onMove(queued.from, queued.to);
+    if (isLegal) onMove(queued.from, queued.to, undefined, true);
   }, [fen, pendingPremove, playerColor, chess, onMove]);
 
   useEffect(() => () => {
