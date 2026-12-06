@@ -43,7 +43,7 @@ export function SafetyCenter({
     let alive = true;
     if (!user || user.isAnonymous) { setModerator(false); return; }
     void user.getIdTokenResult().then(token => {
-      if (alive) setModerator(token.claims.admin === true || token.claims.moderator === true);
+      if (alive) setModerator(token.claims["admin"] === true || token.claims["moderator"] === true);
     }).catch(() => { if (alive) setModerator(false); });
     return () => { alive = false; };
   }, [user]);
