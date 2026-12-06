@@ -7,6 +7,38 @@ service cloud.firestore {
         request.auth.token.firebase.sign_in_provider != "anonymous";
     }
 
+
+    function moderator() {
+      return signedIn() && (request.auth.token.admin == true || request.auth.token.moderator == true);
+    }
+
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.targetUid is string
+        && request.resource.data.targetUid != request.auth.uid
+        && request.resource.data.category in ["harassment", "cheating", "hate", "inappropriate", "spam", "other"]
+        && request.resource.data.details is string
+        && request.resource.data.details.size() <= 500
+        && request.resource.data.status == "open";
+      allow read: if moderator() || (signedIn() && resource.data.reporterUid == request.auth.uid);
+      allow update: if moderator()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "reviewedBy", "reviewedAt"])
+        && request.resource.data.status in ["reviewing", "resolved", "dismissed"]
+        && request.resource.data.reviewedBy == request.auth.uid;
+      allow delete: if false;
+    }
+
+    match /user_blocks/{blockId} {
+      allow read: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.blockedUid is string
+        && request.resource.data.blockedUid != request.auth.uid;
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
     match /profiles/{uid} {
       allow read: if signedIn();
       allow create, update: if signedIn() && request.auth.uid == uid;
