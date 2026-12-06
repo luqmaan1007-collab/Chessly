@@ -19,6 +19,7 @@ import type { ChessCoach } from "@/lib/chess/coaches";
 import { GAME_MODES, calculateEloDelta, type GameModeId } from "@/lib/chess/modes";
 import { COUNTRIES } from "@/lib/chess/countries";
 import { useAuth } from "@/hooks/useAuth";
+import { compressProfileImage } from "@/lib/profile-image";
 
 export const Route = createFileRoute("/")({ component: ChesslyHome });
 type Screen = "dashboard" | "profile" | "playhub" | "bots" | "multiplayer" | "coaches" | "lessons" | "game";
@@ -47,7 +48,7 @@ function playMoveSound(capture = false) { playLocalTone(capture ? 520 : 390); }
 function playGameEndSound() { playLocalTone(620, 0.12); }
 
 function ChesslyHome() {
-  const { user, isGuest, profile, loading: authLoading, signIn, signUp, recordGameResult, continueAsGuest, updateProfile } = useAuth();
+  const { user, isGuest, profile, loading: authLoading, signIn, signUp, recordGameResult, continueAsGuest, updateProfile, emailLinkPending, completeEmailSignIn } = useAuth();
   const [authMode, setAuthMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState(profile.display_name === "Guest Player" ? "" : profile.display_name);
@@ -82,10 +83,13 @@ function ChesslyHome() {
   }, [profile.avatar_url]);
 
   useEffect(() => {
-    if ((user || isGuest) && typeof window !== "undefined") {
-      setOnboardingDone(window.localStorage.getItem("chessly-onboarding-done") === "1");
+    if (!user && !isGuest) {
+      setOnboardingDone(false);
+      return;
     }
-  }, [user, isGuest]);
+    const key = user ? `chessly-onboarding-done:${user.uid}` : "chessly-onboarding-done:guest";
+    setOnboardingDone(window.localStorage.getItem(key) === "1");
+  }, [user?.uid, isGuest]);
 
   const chess = useMemo(() => new Chess(fen), [fen]);
   const isGameOver = chess.isGameOver();
@@ -162,7 +166,16 @@ function ChesslyHome() {
   if (!user && !isGuest) return <div className="grid min-h-screen place-items-center bg-background px-4 text-foreground"><div className="w-full max-w-md rounded-3xl border border-border bg-card p-7 shadow-2xl">
     <div className="mb-6 flex items-center gap-3"><div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary text-2xl text-primary-foreground">♞</div><div><h1 className="font-display text-2xl font-black">Chessly</h1><p className="text-xs text-muted-foreground">Play · Learn · Improve</p></div></div>
     <h2 className="text-2xl font-bold">{authMode === "login" ? "Welcome back" : "Create your account"}</h2><p className="mt-1 text-sm text-muted-foreground">Sign in to keep your profile and progress across devices.</p>
-    {!linkSent ? <form className="mt-5 space-y-3" onSubmit={async e => {
+    {emailLinkPending ? <form className="mt-5 space-y-3" onSubmit={async e => {
+      e.preventDefault(); setAuthBusy(true);
+      const result = await completeEmailSignIn(email);
+      setAuthBusy(false);
+      if (result.error) toast.error(result.error);
+    }}>
+      <p className="text-sm text-muted-foreground">Your sign-in link was opened. Enter the same email address to finish signing in.</p>
+      <input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email address" className="w-full rounded-xl border border-border bg-background px-4 py-3"/>
+      <button disabled={authBusy} className="w-full rounded-xl bg-primary px-4 py-3 font-bold text-primary-foreground">{authBusy ? "Signing in…" : "Complete sign in"}</button>
+    </form> : !linkSent ? <form className="mt-5 space-y-3" onSubmit={async e => {
       e.preventDefault(); setAuthBusy(true);
       const result = authMode === "login"
         ? await signIn(email)
@@ -215,7 +228,7 @@ function ChesslyHome() {
       const name = displayName.trim();
       const result = await updateProfile({display_name:name, avatar_url:onboardingAvatar || null});
       if (result.error) { toast.error(result.error); return; }
-      window.localStorage.setItem("chessly-onboarding-done","1");
+      window.localStorage.setItem(user ? `chessly-onboarding-done:${user.uid}` : "chessly-onboarding-done:guest","1");
       setOnboardingDone(true);
     }} className="mt-5 w-full rounded-xl bg-primary px-4 py-3 font-bold text-primary-foreground disabled:opacity-50">Continue to dashboard</button>
     <p className="mt-3 text-xs text-muted-foreground">Guest identity is only kept for this browser session.</p>
