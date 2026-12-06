@@ -230,7 +230,7 @@ function ChesslyHome() {
       );
       const modeConfig = roomGame
         ? GAME_MODES.find((mode) => mode.id === roomGame.mode) ?? GAME_MODES[1]!
-        : GAME_MODES.find((mode) => mode.id === "rapid")!;
+        : GAME_MODES.find((mode) => mode.id === selectedTimeControl.mode) ?? GAME_MODES.find((mode) => mode.id === "rapid")!;
       const brilliantCount = analyzed.filter((move) => move.color === myColor && move.grade === "Brilliant").length;
       const baseDelta = isRealRatedMatch
         ? calculateEloDelta(profile[modeConfig.eloCategory], opponent.elo, score, 16)
@@ -254,7 +254,7 @@ function ChesslyHome() {
       if (!cancelled) setReviewLoading(false);
     });
     return () => { cancelled = true; };
-  }, [isGameOver, screen, fen, roomGame?.id, roomGame?.status, gameCount, chess, myColor, winnerColor, endReason, moveRecords, profile, opponent.elo, recordGameResult, ratedGameRef, moveSound, user?.uid, isGuest]);
+  }, [isGameOver, screen, fen, roomGame?.id, roomGame?.status, gameCount, chess, myColor, winnerColor, endReason, moveRecords, profile, opponent.elo, recordGameResult, ratedGameRef, moveSound, user?.uid, isGuest, selectedTimeControl.mode]);
 
 
 
