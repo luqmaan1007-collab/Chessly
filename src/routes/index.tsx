@@ -122,7 +122,7 @@ function ChesslyHome() {
   const [leaderboardError, setLeaderboardError] = useState("");
   const [myColor, setMyColor] = useState<"w"|"b">("w");
   const [moveGrade, setMoveGrade] = useState<{grade:string;summary:string;square:string;color:"w"|"b"}|null>(null);
-  const [hintMove, setHintMove] = useState<{from:string;to:string}|null>(null);
+  const [hintMove, setHintMove] = useState<{from:string;to:string;san:string}|null>(null);
   const [hintsRemaining, setHintsRemaining] = useState(() => {
     if (typeof window === "undefined") return 3;
     const saved = Number(window.localStorage.getItem("chessly-hints-remaining"));
@@ -401,6 +401,10 @@ function ChesslyHome() {
   }, [fen, turn, isGameOver, opponent, roomGame, screen, moveSound, gradeMove, isChess960, selectedTimeControl.incrementMs]);
 
   const requestHint = () => {
+    if (roomGame?.hints_disabled) {
+      toast.info("The tournament host has disabled hints for this match.");
+      return;
+    }
     if (isGameOver || !gameStarted || (roomGame && turn !== myColor)) {
       toast.info("Hints are available on your turn during an active game.");
       return;
@@ -414,7 +418,8 @@ function ChesslyHome() {
       toast.info("There is no legal move to suggest.");
       return;
     }
-    setHintMove({ from: suggestion.move.from, to: suggestion.move.to });
+    setHintMove({ from: suggestion.move.from, to: suggestion.move.to, san: suggestion.move.san });
+    toast.success(`Best move: ${suggestion.move.san} (${suggestion.move.from} → ${suggestion.move.to})`);
     setHintsRemaining((count) => Math.max(0, count - 1));
   };
 
@@ -579,9 +584,10 @@ function ChesslyHome() {
       {screen === "lessons" && <div className="space-y-5"><button onClick={()=>nav("dashboard")} className="text-sm font-bold text-muted-foreground">← Dashboard</button><h1 className="text-3xl font-black">Learning path</h1><LessonsPath/></div>}
 
       {screen === "game" && <div className="mx-auto max-w-3xl space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2"><button onClick={()=>nav("playhub")} className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground"><ArrowLeft size={18}/> Leave game</button><div className="flex gap-2">{roomGame && <button onClick={()=>setPremoveEnabled((value)=>!value)} className={`rounded-lg border px-3 py-2 text-xs font-bold ${premoveEnabled?"border-primary bg-primary/10 text-primary":"border-border"}`}>Premove {premoveEnabled?"On":"Off"}</button>}<button onClick={requestHint} disabled={isGameOver||!gameStarted||(roomGame&&turn!==myColor)||hintsRemaining===0} className="rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-xs font-black text-primary disabled:opacity-40" title="Show a suggested move">Hint · {hintsRemaining}</button><button onClick={()=>setMoveSound(v=>!v)} className="rounded-lg border border-border p-2" title="Toggle move sounds"><Volume2 className={moveSound?"text-primary":""}/></button></div></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><button onClick={()=>nav("playhub")} className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground"><ArrowLeft size={18}/> Leave game</button><div className="flex gap-2">{roomGame && <button onClick={()=>setPremoveEnabled((value)=>!value)} className={`rounded-lg border px-3 py-2 text-xs font-bold ${premoveEnabled?"border-primary bg-primary/10 text-primary":"border-border"}`}>Premove {premoveEnabled?"On":"Off"}</button>}{roomGame?.hints_disabled ? <span className="rounded-lg border border-border px-3 py-2 text-xs font-bold text-muted-foreground">Hints disabled by host</span> : <button onClick={requestHint} disabled={isGameOver||!gameStarted||(roomGame&&turn!==myColor)||hintsRemaining===0} className="rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-xs font-black text-primary disabled:opacity-40" title="Show the engine recommended best move">Hint · {hintsRemaining}</button>}<button onClick={()=>setMoveSound(v=>!v)} className="rounded-lg border border-border p-2" title="Toggle move sounds"><Volume2 className={moveSound?"text-primary":""}/></button></div></div>
         {roomGame?.status === "waiting" && <div className="rounded-xl border border-primary/30 bg-primary/10 p-3 text-center text-sm font-semibold">Room {roomGame.room_code}: waiting for another player to join. Share the room code.</div>}
         <PlayerBar player={{name:opponent.name,elo:opponent.elo,country:opponent.country,badge:"Opponent"}} capturedPieces={moveRecords.filter((move)=>move.color!==myColor&&move.captured).map((move)=>({type:move.captured!,color:myColor}))} timeMs={clockMs[myColor==="w"?"b":"w"]} isActiveTurn={turn!==myColor} isTimed={selectedTimeControl.baseMs > 0}/>
+        {hintMove && !showReview && <div className="mx-auto w-full max-w-[620px] rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3"><p className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">Engine recommended move</p><p className="mt-1 text-lg font-black">{hintMove.san} <span className="text-sm font-semibold text-muted-foreground">({hintMove.from} → {hintMove.to})</span></p><p className="text-xs text-muted-foreground">Highlighted on the board. Play this move to follow the suggestion.</p></div>}
         <div className="mx-auto w-full max-w-[620px]"><ChessBoard fen={showReview ? (reviewIndex < 0 ? (roomGame?.initial_fen ?? getInitialFenForMode(selectedTimeControl.mode)) : (review?.[reviewIndex]?.fenAfter ?? fen)) : fen} moveGradeMarker={showReview && reviewIndex >= 0 && review?.[reviewIndex] ? { square: review[reviewIndex]!.to, grade: review[reviewIndex]!.grade } : !showReview && moveGrade ? { square: moveGrade.square, grade: moveGrade.grade } : null} hintMove={showReview ? null : hintMove} orientation={myColor} chess960={isChess960} interactive={!isGameOver&&gameStarted&&!thinking&&(!roomGame||turn===myColor||premoveEnabled)} playerColor={roomGame?myColor:"w"} lastMove={lastMove} premoveEnabled={Boolean(roomGame && premoveEnabled)} onMove={makeMove}/></div>
         <PlayerBar player={{name:profile.display_name,elo:profile[activeRatingCategory],country:profile.country,badge:"You",avatarUrl:profile.avatar_url,eloDelta:lastEloChange}} capturedPieces={moveRecords.filter((move)=>move.color===myColor&&move.captured).map((move)=>({type:move.captured!,color:myColor==="w"?"b":"w"}))} timeMs={clockMs[myColor]} isActiveTurn={turn===myColor} isTimed={selectedTimeControl.baseMs > 0}/>
         <div className="flex gap-2"><button disabled={isGameOver||!gameStarted} onClick={()=>{setEndReason("resignation");setWinnerColor(myColor==="w"?"b":"w");toast.info("You resigned. The opponent wins.");}} className="flex-1 rounded-xl border border-destructive/40 px-4 py-2 font-bold text-destructive disabled:opacity-40">Resign</button><button onClick={()=>{const next=!showReview;setShowReview(next);if(next)setReviewIndex(Math.max(-1,moveRecords.length-1));}} disabled={!isGameOver} className="flex-1 rounded-xl border border-border px-4 py-2 font-bold disabled:opacity-40">{reviewLoading?"Reviewing…":showReview?"Hide review":"Game review"}</button></div>
