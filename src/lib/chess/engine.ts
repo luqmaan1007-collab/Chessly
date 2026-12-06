@@ -340,12 +340,13 @@ export function analyzeMoveForCoach(
   fenBefore: string,
   fenAfter: string,
   playedSan: string,
-  playerColor: "w" | "b"
+  playerColor: "w" | "b",
+  searchDepth = 2
 ): CoachFeedback {
   const before = new Chess(fenBefore);
   const after = new Chess(fenAfter);
 
-  const bestBefore = computeBestMove(fenBefore, { depth: 2 });
+  const bestBefore = computeBestMove(fenBefore, { depth: searchDepth });
   const evalAfter = evaluateBoard(after);
   const bestScore = bestBefore?.score ?? evalAfter;
 
