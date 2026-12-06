@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { X, Trophy, Upload, LogOut, UserCheck } from "lucide-react";
+import { X, Trophy, Upload, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { compressProfileImage } from "@/lib/profile-image";
