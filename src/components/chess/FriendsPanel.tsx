@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  addDoc, collection, doc, getDocs, onSnapshot, query, runTransaction,
+  addDoc, collection, doc, getDoc, getDocs, onSnapshot, query, runTransaction,
   setDoc, updateDoc, where,
 } from "firebase/firestore";
 import { toast } from "sonner";
-import { Check, Clock3, Gamepad2, Search, UserPlus, Users, X } from "lucide-react";
+import { Check, Gamepad2, UserPlus, Users } from "lucide-react";
 import { db } from "@/integrations/firebase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { GAME_MODES, getInitialFenForMode, type GameModeId } from "@/lib/chess/modes";
@@ -45,9 +45,9 @@ export function FriendsPanel({ onEnterRoom }: FriendsPanelProps) {
         }).filter(Boolean);
         if (!ids.length) { setFriends([]); return; }
         const profiles = await Promise.all(ids.map(async (id) => {
-          const result = await getDocs(query(collection(db, "profiles"), where("__name__", "==", id)));
-          if (result.empty) return null;
-          const data = result.docs[0]!.data();
+          const result = await getDoc(doc(db, "profiles", id));
+          if (!result.exists()) return null;
+          const data = result.data();
           return { id, display_name: String(data["display_name"] ?? "Chess Player"), avatar_url: data["avatar_url"] as string | null, country: String(data["country"] ?? "SE") };
         }));
         setFriends(profiles.filter((item): item is Friend => item !== null));
