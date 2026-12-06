@@ -1,0 +1,154 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  addDoc, collection, doc, onSnapshot, orderBy, query, serverTimestamp,
+  updateDoc, type Timestamp,
+} from "firebase/firestore";
+import { Crown, Plus, RefreshCw, Swords, Trophy, Users } from "lucide-react";
+import { toast } from "sonner";
+import { db } from "@/integrations/firebase/client";
+import { GAME_MODES, type GameModeId } from "@/lib/chess/modes";
+import type { UserProfile } from "@/hooks/useAuth";
+
+type Tournament = {
+  id: string; title: string; hostId: string; hostName: string; mode: GameModeId;
+  timeControl: string; playerLimit: number; status: "registration" | "active" | "finished";
+  currentRound: number; rounds: Match[][]; championId?: string; championName?: string;
+  createdAt?: Timestamp;
+};
+type Player = { id: string; name: string; avatarUrl?: string | null; status: "active" | "eliminated" | "winner"; wins: number; losses: number; joinedAt?: Timestamp };
+type Match = { id: string; playerA: string; playerAName: string; playerB: string | null; playerBName: string; winnerId: string | null; status: "pending" | "completed" };
+
+export function TournamentPanel({ userId, profile, signedIn }: { userId: string; profile: UserProfile; signedIn: boolean }) {
+  const [items, setItems] = useState<Tournament[]>([]);
+  const [players, setPlayers] = useState<Player[]>([]);
+  const [selected, setSelected] = useState<Tournament | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [title, setTitle] = useState("");
+  const [mode, setMode] = useState<GameModeId>("blitz");
+  const [timeControl, setTimeControl] = useState("5+0");
+  const [playerLimit, setPlayerLimit] = useState(8);
+  const [showCreate, setShowCreate] = useState(false);
+
+  useEffect(() => onSnapshot(query(collection(db, "tournaments"), orderBy("createdAt", "desc")), snap => {
+    setItems(snap.docs.map(d => ({ id: d.id, ...d.data() } as Tournament)));
+  }, error => toast.error("Could not load tournaments: " + error.message)), []);
+
+  useEffect(() => {
+    if (!selected) { setPlayers([]); return; }
+    return onSnapshot(query(collection(db, "tournaments", selected.id, "players"), orderBy("joinedAt", "asc")), snap => {
+      setPlayers(snap.docs.map(d => ({ id: d.id, ...d.data() } as Player)));
+    }, error => toast.error("Could not load tournament players: " + error.message));
+  }, [selected?.id]);
+
+  const mine = useMemo(() => players.find(p => p.id === userId), [players, userId]);
+  const presets = GAME_MODES.find(m => m.id === mode)?.presets ?? [];
+  const selectedPreset = presets.find(p => p.id === timeControl) ?? presets[0];
+
+  async function createTournament() {
+    if (!signedIn) { toast.error("Sign in with Google to host a tournament."); return; }
+    if (!title.trim()) { toast.error("Give your tournament a name."); return; }
+    setBusy(true);
+    try {
+      const ref = await addDoc(collection(db, "tournaments"), {
+        title: title.trim().slice(0, 48), hostId: userId, hostName: profile.display_name,
+        mode, timeControl: selectedPreset?.id ?? timeControl, playerLimit,
+        status: "registration", currentRound: 0, rounds: [], createdAt: serverTimestamp(),
+      });
+      await updateDoc(doc(db, "tournaments", ref.id, "players", userId), {
+        name: profile.display_name, avatarUrl: profile.avatar_url, status: "active", wins: 0, losses: 0, joinedAt: serverTimestamp(),
+      });
+      setTitle(""); setShowCreate(false);
+      toast.success("Tournament created. Share it so players can join.");
+      setSelected({ id: ref.id, title: title.trim(), hostId: userId, hostName: profile.display_name, mode, timeControl: selectedPreset?.id ?? timeControl, playerLimit, status: "registration", currentRound: 0, rounds: [] });
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not create tournament."); }
+    finally { setBusy(false); }
+  }
+
+  async function joinTournament(t: Tournament) {
+    if (!signedIn) { toast.error("Sign in with Google to join tournaments."); return; }
+    setBusy(true);
+    try {
+      const playerRef = doc(db, "tournaments", t.id, "players", userId);
+      await addDoc(collection(db, "tournament_join_requests"), { tournamentId: t.id, playerId: userId, name: profile.display_name, createdAt: serverTimestamp() }).catch(() => undefined);
+      const { setDoc } = await import("firebase/firestore");
+      await setDoc(playerRef, { name: profile.display_name, avatarUrl: profile.avatar_url, status: "active", wins: 0, losses: 0, joinedAt: serverTimestamp() });
+      setSelected(t); toast.success("You joined the tournament.");
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not join tournament."); }
+    finally { setBusy(false); }
+  }
+
+  async function startTournament(t: Tournament) {
+    if (t.hostId !== userId) return;
+    if (players.length < 2) { toast.error("At least two players are needed."); return; }
+    if (players.length > t.playerLimit) { toast.error("The player limit has been reached."); return; }
+    setBusy(true);
+    try {
+      const shuffled = [...players].sort(() => Math.random() - 0.5);
+      const matches: Match[] = [];
+      for (let i = 0; i < shuffled.length; i += 2) {
+        const a = shuffled[i]!, b = shuffled[i + 1];
+        matches.push({ id: crypto.randomUUID(), playerA: a.id, playerAName: a.name, playerB: b?.id ?? null, playerBName: b?.name ?? "BYE", winnerId: b ? null : a.id, status: b ? "pending" : "completed" });
+      }
+      await updateDoc(doc(db, "tournaments", t.id), { status: "active", currentRound: 1, rounds: [matches] });
+      if (shuffled.length % 2) await updateDoc(doc(db, "tournaments", t.id, "players", shuffled[shuffled.length - 1]!.id), { wins: 1 });
+      toast.success("Tournament started — Round 1 is live.");
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not start tournament."); }
+    finally { setBusy(false); }
+  }
+
+  async function reportWinner(t: Tournament, match: Match, winnerId: string) {
+    if (t.hostId !== userId || !winnerId || match.status === "completed") return;
+    setBusy(true);
+    try {
+      const rounds = t.rounds.map(round => round.map(m => m.id === match.id ? { ...m, winnerId, status: "completed" as const } : m));
+      const losers = [match.playerA, match.playerB].filter((id): id is string => Boolean(id && id !== winnerId));
+      const winners = [winnerId];
+      await Promise.all([
+        ...losers.map(id => updateDoc(doc(db, "tournaments", t.id, "players", id), { status: "eliminated", losses: (players.find(p => p.id === id)?.losses ?? 0) + 1 })),
+        updateDoc(doc(db, "tournaments", t.id, "players", winnerId), { wins: (players.find(p => p.id === winnerId)?.wins ?? 0) + 1 }),
+      ]);
+      const current = rounds[t.currentRound - 1] ?? [];
+      if (current.every(m => m.status === "completed")) {
+        const advancing = current.map(m => m.winnerId).filter((id): id is string => Boolean(id));
+        if (advancing.length === 1) {
+          const champ = players.find(p => p.id === advancing[0]);
+          await updateDoc(doc(db, "tournaments", t.id), { rounds, status: "finished", championId: advancing[0], championName: champ?.name ?? "Champion" });
+          await updateDoc(doc(db, "tournaments", t.id, "players", advancing[0]), { status: "winner" });
+        } else {
+          const next: Match[] = [];
+          for (let i = 0; i < advancing.length; i += 2) {
+            const a = players.find(p => p.id === advancing[i])!;
+            const b = players.find(p => p.id === advancing[i + 1]);
+            next.push({ id: crypto.randomUUID(), playerA: a.id, playerAName: a.name, playerB: b?.id ?? null, playerBName: b?.name ?? "BYE", winnerId: b ? null : a.id, status: b ? "pending" : "completed" });
+          }
+          rounds.push(next);
+          await updateDoc(doc(db, "tournaments", t.id), { rounds, currentRound: t.currentRound + 1 });
+        }
+      } else {
+        await updateDoc(doc(db, "tournaments", t.id), { rounds });
+      }
+      toast.success("Match result recorded.");
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not record result."); }
+    finally { setBusy(false); }
+  }
+
+  return <div className="space-y-5">
+    <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-widest text-primary">Chessly competitions</p><h1 className="text-3xl font-black">Tournaments</h1><p className="text-sm text-muted-foreground">Single-elimination brackets. Lose once and you're out.</p></div><button onClick={() => setShowCreate(v => !v)} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-3 font-bold text-primary-foreground"><Plus size={18}/> Host tournament</button></div>
+    {!signedIn && <p className="rounded-xl border border-primary/30 bg-primary/10 p-3 text-sm">Sign in with Google to host or join tournaments.</p>}
+    {showCreate && <section className="space-y-3 rounded-2xl border border-border bg-card p-4">
+      <h2 className="text-xl font-black">Create a tournament</h2>
+      <input value={title} onChange={e => setTitle(e.target.value)} maxLength={48} placeholder="Tournament name" className="w-full rounded-xl border border-border bg-background px-3 py-3"/>
+      <div className="grid grid-cols-2 gap-3"><label className="text-sm font-semibold">Game mode<select value={mode} onChange={e => { const next=e.target.value as GameModeId; setMode(next); setTimeControl(GAME_MODES.find(m=>m.id===next)?.presets[0]?.id ?? "5+0"); }} className="mt-1 w-full rounded-lg border border-border bg-background p-2">{GAME_MODES.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label><label className="text-sm font-semibold">Time control<select value={selectedPreset?.id ?? timeControl} onChange={e=>setTimeControl(e.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background p-2">{presets.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label></div>
+      <label className="block text-sm font-semibold">Player limit<select value={playerLimit} onChange={e=>setPlayerLimit(Number(e.target.value))} className="mt-1 w-full rounded-lg border border-border bg-background p-2">{[4,8,16,32,64].map(n=><option key={n} value={n}>{n} players</option>)}</select></label>
+      <div className="flex gap-2"><button disabled={busy} onClick={()=>void createTournament()} className="flex-1 rounded-xl bg-primary py-3 font-bold text-primary-foreground disabled:opacity-50">{busy?"Creating…":"Create tournament"}</button><button onClick={()=>setShowCreate(false)} className="rounded-xl border border-border px-4">Cancel</button></div>
+    </section>}
+    {selected && <section className="space-y-4 rounded-2xl border border-primary/30 bg-card p-4">
+      <div className="flex items-start justify-between gap-2"><div><p className="text-xs font-bold uppercase tracking-widest text-primary">{selected.status} · {selected.mode}</p><h2 className="text-2xl font-black">{selected.title}</h2><p className="text-xs text-muted-foreground">Hosted by {selected.hostName} · {selected.timeControl} · {players.length}/{selected.playerLimit} players</p></div><button onClick={()=>setSelected(null)} className="text-sm font-bold text-muted-foreground">Close</button></div>
+      {selected.status==="registration" && <div className="flex flex-wrap gap-2">{!mine && <button disabled={busy||players.length>=selected.playerLimit} onClick={()=>void joinTournament(selected)} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground disabled:opacity-50">Join tournament</button>}{selected.hostId===userId && <button disabled={busy||players.length<2} onClick={()=>void startTournament(selected)} className="rounded-xl border border-primary px-4 py-2 font-bold text-primary">Start tournament</button>}</div>}
+      {selected.status!=="registration" && <div className="space-y-3"><h3 className="font-black">Bracket</h3>{selected.rounds.map((round,i)=><div key={i} className="space-y-2"><p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Round {i+1}</p>{round.map(match=><div key={match.id} className="rounded-xl border border-border bg-background p-3"><div className="flex items-center justify-between gap-2 text-sm"><span className={match.winnerId===match.playerA?"font-black text-primary":"font-semibold"}>{match.playerAName}</span><span className="text-xs text-muted-foreground">VS</span><span className={match.winnerId===match.playerB?"font-black text-primary":"font-semibold"}>{match.playerBName}</span></div>{match.status==="pending" && selected.hostId===userId && <div className="mt-2 flex gap-2"><button disabled={busy} onClick={()=>void reportWinner(selected,match,match.playerA)} className="flex-1 rounded-lg bg-primary/15 p-2 text-xs font-bold">Winner: {match.playerAName}</button>{match.playerB && <button disabled={busy} onClick={()=>void reportWinner(selected,match,match.playerB!)} className="flex-1 rounded-lg bg-primary/15 p-2 text-xs font-bold">Winner: {match.playerBName}</button>}</div>}{match.status==="completed"&&<p className="mt-2 text-xs font-bold text-primary">Winner: {match.winnerId===match.playerA?match.playerAName:match.playerBName}</p>}</div>)}</div>)}</div>}
+      {selected.championName && <div className="rounded-xl bg-primary/10 p-4 text-center"><Trophy className="mx-auto h-8 w-8 text-primary"/><p className="mt-2 text-xs font-bold uppercase tracking-widest">Tournament champion</p><p className="text-2xl font-black">{selected.championName}</p></div>}
+      <div><h3 className="mb-2 flex items-center gap-2 font-black"><Users size={18}/> Player results</h3><div className="space-y-2">{players.map(p=><div key={p.id} className="flex items-center gap-3 rounded-lg bg-background p-2"><div className="grid h-9 w-9 place-items-center overflow-hidden rounded-full bg-secondary font-bold">{p.avatarUrl?<img src={p.avatarUrl} alt="" className="h-full w-full object-cover"/>:p.name.slice(0,1).toUpperCase()}</div><span className="min-w-0 flex-1 truncate text-sm font-semibold">{p.name}{p.id===userId?" (You)":""}</span><span className="text-xs text-muted-foreground">{p.wins}W · {p.losses}L</span><span className={p.status==="eliminated"?"text-xs font-bold text-destructive":p.status==="winner"?"text-xs font-bold text-primary":"text-xs font-bold"}>{p.status}</span></div>)}</div></div>
+    </section>}
+    <div className="space-y-3">{items.map(t=><button key={t.id} onClick={()=>setSelected(t)} className="w-full rounded-2xl border border-border bg-card p-4 text-left transition hover:border-primary"><div className="flex items-center gap-3"><div className="grid h-12 w-12 place-items-center rounded-xl bg-primary/10 text-primary"><Trophy/></div><div className="min-w-0 flex-1"><div className="font-black">{t.title}</div><p className="text-xs text-muted-foreground">{t.mode} · {t.timeControl} · {t.playerLimit} max · by {t.hostName}</p></div><span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold">{t.status}</span></div></button>)}{items.length===0&&<div className="rounded-2xl border border-dashed border-border p-8 text-center"><Swords className="mx-auto h-8 w-8 text-muted-foreground"/><p className="mt-2 font-bold">No tournaments yet</p><p className="text-sm text-muted-foreground">Host the first Chessly knockout tournament.</p></div>}</div>
+  </div>;
+}
