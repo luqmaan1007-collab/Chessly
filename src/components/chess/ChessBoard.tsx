@@ -78,14 +78,16 @@ function ChessBoardView({
 
   useEffect(() => {
     if (!pendingPremove || !playerColor || chess.turn() !== playerColor) return;
-    const isLegal = chess.moves({ square: pendingPremove.from, verbose: true })
-      .some((move) => move.to === pendingPremove.to);
-    if (isLegal) {
-      const executed = onMove(pendingPremove.from, pendingPremove.to);
-      if (!executed) setPendingPremove(null);
-    } else {
-      setPendingPremove(null);
-    }
+
+    // Validate against the NEW position after the opponent's move. Clear first
+    // so a successful premove cannot be submitted again on the next render.
+    const queued = pendingPremove;
+    const isLegal = chess.moves({ square: queued.from, verbose: true })
+      .some((move) => move.to === queued.to);
+
+    setPendingPremove(null);
+    setSelectedSquare(null);
+    if (isLegal) onMove(queued.from, queued.to);
   }, [fen, pendingPremove, playerColor, chess, onMove]);
 
   useEffect(() => () => {
@@ -237,25 +239,7 @@ function ChessBoardView({
       }
     }
     const ok = onMove(from, to);
-    if (ok) {
-      try {
-        const AudioCtx = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (AudioCtx) {
-          const ctx = new AudioCtx();
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = "sine";
-          osc.frequency.setValueAtTime(620, ctx.currentTime);
-          osc.frequency.exponentialRampToValueAtTime(390, ctx.currentTime + 0.075);
-          gain.gain.setValueAtTime(0.055, ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.09);
-          osc.connect(gain); gain.connect(ctx.destination);
-          osc.start(); osc.stop(ctx.currentTime + 0.095);
-          osc.onended = () => void ctx.close();
-        }
-      } catch { /* audio is optional */ }
-      setSelectedSquare(null);
-    }
+    if (ok) setSelectedSquare(null);
     return ok;
   };
 
@@ -268,6 +252,11 @@ function ChessBoardView({
     if (!interactive) return;
     const piece = chess.get(sq);
     const turn = chess.turn();
+    if (pendingPremove && sq === pendingPremove.from) {
+      setPendingPremove(null);
+      setSelectedSquare(null);
+      return;
+    }
     if (playerColor && turn !== playerColor) {
       if (!premoveEnabled) return;
       if (selectedSquare) {
@@ -355,7 +344,7 @@ function ChessBoardView({
                   if (from && from !== sq) attemptMove(from, sq);
                 }}
                 aria-label={`Square ${sq}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : ""}`}
-                className={`relative flex items-center justify-center p-0.5 transition-colors duration-150 focus:outline-none ${isLastMove ? "animate-piece-square" : ""} ${isLight ? "bg-board-light" : "bg-board-dark"}`}
+                className={`relative flex items-center justify-center p-0.5 focus:outline-none ${isLight ? "bg-board-light" : "bg-board-dark"}`}
               >
                 {annotations.map((item) => (
                   <span key={item.color} className="pointer-events-none absolute inset-0 z-[5]" style={{ backgroundColor: ANNOTATION_COLORS[item.color] }} />
