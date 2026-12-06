@@ -107,7 +107,7 @@ function ChessBoardView({
   }, [chess, selectedSquare]);
 
   const checkedKingSquare = useMemo(() => {
-    if (!chess.inCheck()) return null;
+    if (!chess.isCheck()) return null;
     const turn = chess.turn();
     const board = chess.board();
     for (let r = 0; r < 8; r++) {
