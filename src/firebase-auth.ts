@@ -1,26 +1,25 @@
-import { initializeApp, getApps } from "firebase/app";
+import { getApps, initializeApp } from "firebase/app";
 import type { Auth, User } from "firebase/auth";
-
 import {
-  getAuth,
-  setPersistence,
   browserLocalPersistence,
-  sendSignInLinkToEmail,
+  getAuth,
   isSignInWithEmailLink,
+  onAuthStateChanged,
+  sendSignInLinkToEmail,
+  setPersistence,
   signInWithEmailLink,
   signOut,
-  onAuthStateChanged
 } from "firebase/auth";
 
+const projectId = import.meta.env["VITE_FIREBASE_PROJECT_ID"] || "chey-c2f06";
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId:
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID
+  apiKey: import.meta.env["VITE_FIREBASE_API_KEY"],
+  authDomain: import.meta.env["VITE_FIREBASE_AUTH_DOMAIN"] || `${projectId}.firebaseapp.com`,
+  databaseURL: import.meta.env["VITE_FIREBASE_DATABASE_URL"],
+  projectId,
+  storageBucket: import.meta.env["VITE_FIREBASE_STORAGE_BUCKET"],
+  messagingSenderId: import.meta.env["VITE_FIREBASE_MESSAGING_SENDER_ID"],
+  appId: import.meta.env["VITE_FIREBASE_APP_ID"],
 };
 
 let authInstance: Auth | null = null;
@@ -38,84 +37,63 @@ function getClientAuth(): Auth {
 
 export const EMAIL_STORAGE_KEY = "chessly_email_for_signin";
 
-export async function initializeFirebaseAuth() {
+export async function initializeFirebaseAuth(): Promise<void> {
   await setPersistence(getClientAuth(), browserLocalPersistence);
 }
 
-export async function sendEmailSignInLink(email: string) {
+export async function sendEmailSignInLink(email: string): Promise<{ success: true; message: string }> {
   const normalizedEmail = email.trim().toLowerCase();
-
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
     throw new Error("Enter a valid email address.");
   }
 
-  const actionCodeSettings = {
-    url: `${window.location.origin}/finishSignUp`,
-    handleCodeInApp: true
-  };
+  const configuredContinueUrl = import.meta.env["VITE_FIREBASE_CONTINUE_URL"];
+  const isLocalWebView = window.location.hostname === "localhost";
+  const continueUrl = configuredContinueUrl ||
+    (isLocalWebView
+      ? `https://${projectId}.firebaseapp.com/finishSignUp`
+      : `${window.location.origin}/finishSignUp`);
 
-  await sendSignInLinkToEmail(
-    getClientAuth(),
-    normalizedEmail,
-    actionCodeSettings
-  );
+  await sendSignInLinkToEmail(getClientAuth(), normalizedEmail, {
+    url: continueUrl,
+    handleCodeInApp: true,
+    android: {
+      packageName: "com.chessly.app",
+      installApp: false,
+    },
+  });
 
-  localStorage.setItem(
-    EMAIL_STORAGE_KEY,
-    normalizedEmail
-  );
-
-  return {
-    success: true,
-    message: "Sign-in link sent. Check your email."
-  };
+  localStorage.setItem(EMAIL_STORAGE_KEY, normalizedEmail);
+  return { success: true, message: "Sign-in link sent. Check your email." };
 }
 
-export function isEmailSignInLink() {
-  return isSignInWithEmailLink(
-    getClientAuth(),
-    window.location.href
-  );
+export function isEmailSignInLink(linkUrl = window.location.href): boolean {
+  return isSignInWithEmailLink(getClientAuth(), linkUrl);
 }
 
-export async function completeEmailSignIn(email?: string) {
-  if (!isEmailSignInLink()) {
+export async function completeEmailSignIn(email?: string, linkUrl = window.location.href) {
+  if (!isEmailSignInLink(linkUrl)) {
     throw new Error("This is not a valid sign-in link.");
   }
 
-  const normalizedEmail = (
-    email ||
-    localStorage.getItem(EMAIL_STORAGE_KEY) ||
-    ""
-  ).trim().toLowerCase();
-
+  const normalizedEmail = (email || localStorage.getItem(EMAIL_STORAGE_KEY) || "").trim().toLowerCase();
   if (!normalizedEmail) {
-    return {
-      needsEmail: true,
-      message: "Enter the email address that received the link."
-    };
+    return { needsEmail: true as const, message: "Enter the email address that received the link." };
   }
 
-  const result = await signInWithEmailLink(
-    getClientAuth(),
-    normalizedEmail,
-    window.location.href
-  );
-
+  const result = await signInWithEmailLink(getClientAuth(), normalizedEmail, linkUrl);
   localStorage.removeItem(EMAIL_STORAGE_KEY);
 
-  window.history.replaceState(
-    {},
-    document.title,
-    window.location.pathname
-  );
+  if (linkUrl === window.location.href) {
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }
 
   return {
-    success: true,
+    success: true as const,
     uid: result.user.uid,
     email: result.user.email,
-    user: result.user,
-    idToken: await result.user.getIdToken()
+    user: result.user as User,
+    idToken: await result.user.getIdToken(),
   };
 }
 
@@ -125,10 +103,10 @@ export async function getFirebaseIdToken(): Promise<string | null> {
   return currentUser.getIdToken();
 }
 
-export function observeFirebaseUser(callback: (user: User | null) => void) {
+export function observeFirebaseUser(callback: (user: User | null) => void): () => void {
   return onAuthStateChanged(getClientAuth(), callback);
 }
 
-export async function logoutFirebase() {
+export async function logoutFirebase(): Promise<void> {
   await signOut(getClientAuth());
 }
