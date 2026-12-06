@@ -145,7 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                   ? pending.displayName || firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "Chess Player"
                   : firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "Chess Player",
                 country: pending.email?.toLowerCase() === firebaseUser.email?.toLowerCase() ? pending.country || "SE" : "SE",
-                avatar_url: pending.email?.toLowerCase() === firebaseUser.email?.toLowerCase() ? pending.avatarUrl || null : null,
+                avatar_url: pending.email?.toLowerCase() === firebaseUser.email?.toLowerCase() ? pending.avatarUrl || null : firebaseUser.photoURL || null,
               };
           saveProfile(next, key);
           setProfile(next);
