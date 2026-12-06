@@ -215,7 +215,7 @@ export function evaluateBoard(
     }
   }
 
-  if (chess.inCheck()) {
+  if (chess.isCheck()) {
     score += chess.turn() === "w" ? -35 * aggression : 35 * aggression;
   }
 
@@ -346,45 +346,54 @@ export function analyzeMoveForCoach(
   searchDepth = 2,
   chess960 = false
 ): CoachFeedback {
+  const before = createChess(fenBefore, chess960);
   const after = createChess(fenAfter, chess960);
 
-  const bestBefore = computeBestMove(fenBefore, { depth: searchDepth, chess960 });
-  const evalAfter = evaluateBoard(after);
-  const bestScore = bestBefore?.score ?? evalAfter;
+  // Compare the played move with the best available move using the same
+  // search depth, including the opponent's strongest reply in both lines.
+  const bestBefore = computeBestMove(fenBefore, {
+    depth: Math.max(2, searchDepth),
+    chess960,
+  });
+  const opponentReply = computeBestMove(fenAfter, {
+    depth: Math.max(2, searchDepth),
+    chess960,
+  });
 
-  const diff =
-    playerColor === "w" ? bestScore - evalAfter : evalAfter - bestScore;
-
-  let grade: CoachFeedback["grade"] = "Good";
-  let summary = `${playedSan} keeps your position solid and active.`;
+  const bestLineScore = bestBefore?.score ?? evaluateBoard(before);
+  const playedLineScore = opponentReply?.score ?? evaluateBoard(after);
+  const lossCp = playerColor === "w"
+    ? bestLineScore - playedLineScore
+    : playedLineScore - bestLineScore;
+  const diff = Math.max(0, lossCp);
 
   const playedBestMove = Boolean(bestBefore && bestBefore.move.san === playedSan);
-  const movedPieceIsOffered = Boolean(
-    bestBefore && after.moves({ verbose: true }).some((reply) =>
-      reply.to === bestBefore.move.to && Boolean(reply.captured)
-    )
+  const isWinningTacticalMove = playedBestMove && diff <= 15 && (
+    after.isCheck() || after.isCheckmate() ||
+    Boolean(after.moves({ verbose: true }).some((reply) => reply.captured))
   );
-  const isRareExcellentMove = (playedBestMove || diff <= 35) && Math.random() < 0.02;
-  const isRareBrilliantSacrifice = playedBestMove && movedPieceIsOffered && diff <= 40;
 
-  if (isRareExcellentMove || isRareBrilliantSacrifice) {
+  let grade: CoachFeedback["grade"];
+  let summary: string;
+
+  if (diff <= 15 && isWinningTacticalMove) {
     grade = "Excellent";
-    summary = `Exceptional move: ${playedSan} is a rare, high-quality engine-approved find.`;
-  } else if (playedBestMove || diff <= 35) {
+    summary = `Excellent move: ${playedSan} is a precise, engine-approved move.`;
+  } else if (diff <= 15) {
     grade = "Great";
-    summary = `Strong move with ${playedSan} — the engine approves this precise choice.`;
-  } else if (diff <= 90) {
+    summary = `Best or near-best move. ${playedSan} keeps the position at its strongest.`;
+  } else if (diff <= 45) {
     grade = "Good";
-    summary = `Playable choice (${playedSan}). Watch central squares and piece coordination.`;
-  } else if (diff <= 180) {
+    summary = `${playedSan} is playable and loses very little evaluation.`;
+  } else if (diff <= 100) {
     grade = "Inaccuracy";
-    summary = `${playedSan} lets slip a bit of initiative. ${bestBefore ? `Consider ${bestBefore.move.san} next time.` : ""}`;
-  } else if (diff <= 320) {
+    summary = `${playedSan} gives up some advantage. ${bestBefore ? `${bestBefore.move.san} was more accurate.` : ""}`;
+  } else if (diff <= 200) {
     grade = "Mistake";
-    summary = `${playedSan} gives your opponent counterplay. ${bestBefore ? `${bestBefore.move.san} was much stronger.` : ""}`;
+    summary = `${playedSan} noticeably worsens your position. ${bestBefore ? `Try ${bestBefore.move.san} instead.` : ""}`;
   } else {
     grade = "Blunder";
-    summary = `Careful! ${playedSan} drops material or king safety. ${bestBefore ? `${bestBefore.move.san} kept you safe.` : ""}`;
+    summary = `${playedSan} is a serious error and loses significant ground. ${bestBefore ? `${bestBefore.move.san} was much stronger.` : ""}`;
   }
 
   return {
@@ -399,6 +408,6 @@ export function analyzeMoveForCoach(
           },
         }
       : {}),
-    evalCp: evalAfter,
+    evalCp: playedLineScore,
   };
 }
