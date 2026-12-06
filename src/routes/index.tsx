@@ -283,17 +283,22 @@ function ChesslyHome() {
     setScreen("game");
   }, [selectedTimeControl]);
 
-  const makeMove = useCallback((from: Square, to: Square, promotion?: PieceSymbol) => {
+  const makeMove = useCallback((from: Square, to: Square, promotion?: PieceSymbol, isPremove = false) => {
     if (thinking || isGameOver || turn !== myColor || (roomGame && roomGame.status !== "active")) return false;
     const before = fen;
     const game = new Chess(fen);
     try {
       const mover = game.turn();
+      const currentClocks = clockMsRef.current;
+      // Online premoves cost 100 ms and require more than 100 ms remaining.
+      if (isPremove && currentClocks[mover] <= 100) return false;
       const move = game.move({ from, to, promotion: promotion ?? "q" });
       if (!move) return false;
       const after = game.fen();
-      const currentClocks = clockMsRef.current;
-      const nextClocks = { ...currentClocks, [mover]: currentClocks[mover] + selectedTimeControl.incrementMs };
+      const nextClocks = {
+        ...currentClocks,
+        [mover]: currentClocks[mover] - (isPremove ? 100 : 0) + selectedTimeControl.incrementMs,
+      };
       const record: MoveRecord = { fenBefore: before, fenAfter: after, san: move.san, color: mover, from, to };
       const nextRecords = [...moveRecords, record];
       setFen(after); setLastMove({ from, to }); setClockMs(nextClocks); setMoveRecords(nextRecords);
