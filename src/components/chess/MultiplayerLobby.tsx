@@ -30,6 +30,7 @@ export interface MultiplayerGameRow {
   black_checks: number;
   winner: string | null;
   result_reason: string | null;
+  hints_disabled?: boolean;
 }
 
 interface MultiplayerLobbyProps {
