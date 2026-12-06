@@ -42,6 +42,7 @@ export function PlayerBar({
     .toUpperCase();
 
   const isLowTime = isTimed && timeMs < 20_000;
+  const isGrandmaster = player.elo >= 2500;
 
   return (
     <div className="flex items-center justify-between gap-3 rounded-lg bg-card px-3 py-2 border border-border">
@@ -72,6 +73,11 @@ export function PlayerBar({
             <span className="font-mono text-xs font-semibold text-primary">
               ({player.elo})
             </span>
+            {isGrandmaster && (
+              <span className="inline-flex items-center rounded-md border border-amber-400/50 bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-amber-500" title="Grandmaster · 2500+ Elo">
+                GM
+              </span>
+            )}
             {player.eloDelta != null && player.eloDelta !== 0 && (
               <span
                 className={`font-mono text-xs font-bold ${
