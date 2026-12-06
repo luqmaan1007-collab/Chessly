@@ -1,0 +1,2 @@
+<!-- Add this permission inside your app's AndroidManifest.xml, before <application>. -->
+<uses-permission android:name="android.permission.INTERNET" />

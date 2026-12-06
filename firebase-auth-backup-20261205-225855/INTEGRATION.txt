@@ -1,0 +1,41 @@
+CHESSLY FIREBASE AUTH INTEGRATION
+
+Created:
+- src/chessly-auth-controller.js
+- src/ChesslyFinishSignUp.jsx
+
+IMPORTANT:
+Existing login screens have NOT been automatically rewritten.
+Their source must be inspected before replacing their authentication logic.
+
+For each existing email login screen:
+
+import {
+  requestChesslyLogin
+} from "./chessly-auth-controller.js";
+
+await requestChesslyLogin(email);
+
+Show a message telling the user to check their email.
+
+For completion routing:
+
+import ChesslyFinishSignUp from "./ChesslyFinishSignUp.jsx";
+
+Render this component at /finishSignUp.
+
+Preserve:
+- Existing Supabase client
+- Supabase database queries
+- Multiplayer code
+- Elo calculations
+- Guest login
+- Game history
+- Existing profile components
+
+After Firebase login, use getChesslyToken() to obtain the
+Firebase ID token for Supabase third-party authentication.
+
+Do not disable Supabase RLS.
+Do not replace Supabase authentication until the
+Firebase third-party provider integration is configured.

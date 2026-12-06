@@ -1,0 +1,47 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null &&
+        request.auth.token.firebase.sign_in_provider != "anonymous";
+    }
+
+    match /profiles/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == uid;
+      allow delete: if false;
+    }
+
+    match /multiplayer_games/{gameId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.white_player_id == request.auth.uid
+        && request.resource.data.black_player_id == null
+        && request.resource.data.status == "waiting";
+
+      allow update: if signedIn() && (
+        (
+          resource.data.white_player_id == request.auth.uid &&
+          request.resource.data.white_player_id == resource.data.white_player_id &&
+          request.resource.data.black_player_id == resource.data.black_player_id
+        ) ||
+        (
+          resource.data.black_player_id == request.auth.uid &&
+          request.resource.data.white_player_id == resource.data.white_player_id &&
+          request.resource.data.black_player_id == resource.data.black_player_id
+        ) ||
+        (
+          resource.data.status == "waiting" &&
+          resource.data.black_player_id == null &&
+          request.resource.data.black_player_id == request.auth.uid &&
+          request.resource.data.white_player_id == resource.data.white_player_id &&
+          request.resource.data.status == "active"
+        )
+      );
+
+      allow delete: if false;
+    }
+  }
+}

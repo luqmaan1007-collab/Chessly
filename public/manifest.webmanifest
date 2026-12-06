@@ -1,0 +1,12 @@
+{
+  "id": "/",
+  "name": "Chessly Offline Chess",
+  "short_name": "Chessly",
+  "description": "Play chess against bots and engines, even when offline.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#10131c",
+  "theme_color": "#10131c"
+}
