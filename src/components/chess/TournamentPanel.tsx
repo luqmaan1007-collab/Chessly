@@ -147,7 +147,6 @@ export function TournamentPanel({ userId, profile, signedIn, onEnterRoom }: { us
     try {
       const rounds = t.rounds.map(round => round.map(m => m.id === match.id ? { ...m, winnerId, status: "completed" as const } : m));
       const losers = [match.playerA, match.playerB].filter((id): id is string => Boolean(id && id !== winnerId));
-      const winners = [winnerId];
       await Promise.all([
         ...losers.map(id => updateDoc(doc(db, "tournaments", t.id, "players", id), { status: "eliminated", losses: (players.find(p => p.id === id)?.losses ?? 0) + 1 })),
         updateDoc(doc(db, "tournaments", t.id, "players", winnerId), { wins: (players.find(p => p.id === winnerId)?.wins ?? 0) + 1 }),
