@@ -227,7 +227,7 @@ export function AccountModal({ open, onClose }: AccountModalProps) {
               <button type="submit" disabled={busy} className="w-full rounded-lg bg-primary py-2.5 text-sm font-bold text-primary-foreground hover:opacity-95 disabled:opacity-50 flex items-center justify-center gap-2">
                 <UserCheck className="h-4 w-4" /> {busy ? "Sending link..." : "Email me a sign-in link"}
               </button>
-              <p className="text-xs text-center text-muted-foreground">No password needed. Open the link sent to your email to sign in.</p>
+              <p className="text-xs text-center text-muted-foreground">No password needed. The email link signs you in and verifies your email address.</p>
             </form>
           </div>
         )}
