@@ -64,6 +64,7 @@ function ChessBoardView({
   const gestureRef = useRef<AnnotationGesture | null>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressClickRef = useRef(false);
+  const touchDragRef = useRef<Square | null>(null);
 
   const chess = useMemo(() => {
     try {
@@ -173,6 +174,19 @@ function ChessBoardView({
     const from = squareAtPoint(event.clientX, event.clientY);
     if (!from) return;
     if (isRightClick) event.preventDefault();
+    if (isTouch) {
+      const piece = chess.get(from);
+      const canPickUp = Boolean(piece && (
+        (piece.color === chess.turn() && (!playerColor || piece.color === playerColor)) ||
+        (premoveEnabled && piece.color === playerColor)
+      ));
+      if (canPickUp) {
+        touchDragRef.current = from;
+        setSelectedSquare(from);
+        try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* pointer capture may be unavailable */ }
+        return;
+      }
+    }
     gestureRef.current = {
       pointerId: event.pointerId,
       pointerType: event.pointerType,
@@ -195,6 +209,10 @@ function ChessBoardView({
   };
 
   const handleBoardPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (touchDragRef.current) {
+      event.preventDefault();
+      return;
+    }
     const gesture = gestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
     if (gesture.pointerType === "touch" && !gesture.active) {
@@ -210,6 +228,14 @@ function ChessBoardView({
   };
 
   const handleBoardPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (touchDragRef.current) {
+      const from = touchDragRef.current;
+      const to = squareAtPoint(event.clientX, event.clientY);
+      touchDragRef.current = null;
+      suppressClickRef.current = true;
+      if (to && to !== from) attemptMove(from, to);
+      return;
+    }
     const gesture = gestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
     if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
@@ -307,6 +333,7 @@ function ChessBoardView({
         if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
         longPressTimerRef.current = null;
         gestureRef.current = null;
+        touchDragRef.current = null;
       }}
       onContextMenu={(event) => event.preventDefault()}
     >
@@ -396,8 +423,8 @@ function ChessBoardView({
       <svg className="pointer-events-none absolute inset-0 z-30 h-full w-full" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
         <defs>
           {arrows.map((arrow, index) => (
-            <marker key={`${arrow.from}-${arrow.to}-${arrow.color}-${index}`} id={`chessly-arrowhead-${index}`} markerWidth="16" markerHeight="16" refX="11" refY="6" orient="auto" markerUnits="userSpaceOnUse">
-              <path d="M 0 0 L 12 6 L 0 12 z" fill={ANNOTATION_COLORS[arrow.color]} />
+            <marker key={`${arrow.from}-${arrow.to}-${arrow.color}-${index}`} id={`chessly-arrowhead-${index}`} markerWidth="28" markerHeight="28" refX="23" refY="14" orient="auto" markerUnits="userSpaceOnUse" viewBox="0 0 28 28">
+              <path d="M 0 1 L 27 14 L 0 27 L 6 14 Z" fill={ANNOTATION_COLORS[arrow.color]} />
             </marker>
           ))}
         </defs>
@@ -407,16 +434,18 @@ function ChessBoardView({
           const dx = Math.abs(FILES.indexOf(arrow.to[0] as (typeof FILES)[number]) - FILES.indexOf(arrow.from[0] as (typeof FILES)[number]));
           const dy = Math.abs(Number(arrow.to[1]) - Number(arrow.from[1]));
           const isKnightMove = (dx === 1 && dy === 2) || (dx === 2 && dy === 1);
-          const path = isKnightMove
-            ? (dx === 1 ? `M ${start.x} ${start.y} L ${end.x} ${start.y} L ${end.x} ${end.y}` : `M ${start.x} ${start.y} L ${start.x} ${end.y} L ${end.x} ${end.y}`)
-            : `M ${start.x} ${start.y} L ${end.x} ${end.y}`;
+          // Route every annotation through a clear right-angle elbow.
+          // Knight arrows use the familiar L-shaped path; other arrows use the same bold elbow style.
+          const bendX = isKnightMove && dx === 2 ? start.x : end.x;
+          const bendY = isKnightMove && dx === 1 ? end.y : start.y;
+          const path = `M ${start.x} ${start.y} L ${bendX} ${bendY} L ${end.x} ${end.y}`;
           return (
             <path
               key={`${arrow.from}-${arrow.to}-${arrow.color}-${index}`}
               d={path}
               fill="none"
               stroke={ANNOTATION_COLORS[arrow.color]}
-              strokeWidth="13"
+              strokeWidth="22"
               strokeLinecap="round"
               strokeLinejoin="round"
               markerEnd={`url(#chessly-arrowhead-${index})`}
