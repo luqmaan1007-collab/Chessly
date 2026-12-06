@@ -34,7 +34,7 @@ type Screen = "dashboard" | "profile" | "playhub" | "bots" | "multiplayer" | "fr
 type MoveRecord = { fenBefore: string; fenAfter: string; san: string; color: "w" | "b"; from: string; to: string; captured?: PieceSymbol | undefined };
 type ReviewRecord = MoveRecord & { grade: string; summary: string };
 type Opponent = { name: string; elo: number; country: string; depth: number; aggression: number; positionalWeight: number; blunderRate: number };
-const MITTENS: Opponent = { name: "Mittens", elo: 1, country: "US", depth: 3, aggression: 1.35, positionalWeight: 1.35, blunderRate: 0 };
+const AXIOM: Opponent = { name: "Axiom", elo: 1, country: "SE", depth: 3, aggression: 1.6, positionalWeight: 1.6, blunderRate: 0 };
 const DEFAULT_TIME_CONTROL = GAME_MODES.find((mode) => mode.id === "blitz")!.presets.find((preset) => preset.id === "5+0")!;
 const YOU = { name: "You", elo: 1200, country: "SE", badge: "White" };
 
@@ -72,9 +72,6 @@ function ChesslyHome() {
     return window.localStorage.getItem("chessly-theme") === "light" ? "light" : "dark";
   });
   useEffect(() => {
-    window.localStorage.setItem("chessly-hints-remaining", String(hintsRemaining));
-  }, [hintsRemaining]);
-  useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle("dark", theme === "dark");
     root.dataset["theme"] = theme;
@@ -83,7 +80,7 @@ function ChesslyHome() {
   }, [theme]);
   const [fen, setFen] = useState(() => createChess().fen());
   const [lastMove, setLastMove] = useState<{from:string;to:string}|null>(null);
-  const [opponent, setOpponent] = useState<Opponent>(MITTENS);
+  const [opponent, setOpponent] = useState<Opponent>(AXIOM);
   const [thinking, setThinking] = useState(false);
   const [roomGame, setRoomGame] = useState<MultiplayerGameRow | null>(null);
   const [selectedTimeControl, setSelectedTimeControl] = useState<TimeControlPreset>(DEFAULT_TIME_CONTROL);
@@ -126,6 +123,12 @@ function ChesslyHome() {
     const saved = Number(window.localStorage.getItem("chessly-hints-remaining"));
     return Number.isFinite(saved) && saved >= 0 && saved <= 3 ? saved : 3;
   });
+  const [hintAdsWatched, setHintAdsWatched] = useState(() => typeof window === "undefined" ? 0 : Math.max(0, Math.min(1, Number(window.localStorage.getItem("chessly-hint-ads-watched")) || 0)));
+  const [adBusy, setAdBusy] = useState(false);
+  useEffect(() => {
+    window.localStorage.setItem("chessly-hints-remaining", String(hintsRemaining));
+    window.localStorage.setItem("chessly-hint-ads-watched", String(hintAdsWatched));
+  }, [hintsRemaining, hintAdsWatched]);
   const [moveSound, setMoveSound] = useState(true);
   const [gameCount, setGameCount] = useState(0);
   const [mobileNav, setMobileNav] = useState(false);
@@ -301,7 +304,7 @@ function ChesslyHome() {
 
 
 
-  const startNewGame = useCallback((nextOpponent: Opponent = MITTENS) => {
+  const startNewGame = useCallback((nextOpponent: Opponent = AXIOM) => {
     const initialFen = getInitialFenForMode(selectedTimeControl.mode);
     lastGradedMoveRef.current.key = "";
     setFen(initialFen); setLastMove(null); setThinking(false); setHintMove(null);
@@ -355,8 +358,8 @@ function ChesslyHome() {
   useEffect(() => {
     if (roomGame || isGameOver || turn !== "b" || screen !== "game") return;
     setThinking(true);
-    // Mittens deliberately takes its time and plays a full search instead of moving instantly.
-    const delay = opponent.name === "Mittens" ? 1700 + Math.floor(Math.random() * 1100) : 900;
+    // Axiom deliberately takes its time and plays a full search instead of moving instantly.
+    const delay = opponent.name === "Axiom" ? 1700 + Math.floor(Math.random() * 1100) : 900;
     const timer = window.setTimeout(() => {
       const result = computeBestMove(fen, { ...opponent, chess960: isChess960 });
       if (result) {
@@ -487,7 +490,7 @@ function ChesslyHome() {
           <button onClick={()=>nav("lessons")} className="chessly-feature chessly-feature-learn"><div><div className="text-3xl">📚</div><h2 className="mt-2 text-2xl font-black">Daily Practice</h2><p className="text-sm text-white/70">Learn a little every day</p></div><span className="rounded-xl bg-secondary px-4 py-3 font-bold">Open →</span></button>
         </section>
 
-        <section><div className="mb-3 flex items-center justify-between"><h2 className="text-xl font-black">A quick match</h2><span className="text-xs text-muted-foreground">OFFLINE · READY</span></div><button onClick={()=>startNewGame(MITTENS)} className="chessly-match-card"><div className="grid h-20 w-20 shrink-0 place-items-center rounded-xl bg-secondary text-5xl">🐱</div><div className="min-w-0 flex-1"><div className="font-black">MITTENS <span className="text-xs">🇺🇸</span></div><p className="text-sm text-muted-foreground">The mysterious 1 Elo cat</p><span className="mt-2 inline-flex rounded-md bg-emerald-900/40 px-2 py-1 text-xs font-bold text-emerald-300">PLAY A LONG GAME</span></div><span className="rounded-xl bg-lime-500 px-4 py-3 font-black text-black">Play</span></button></section>
+        <section><div className="mb-3 flex items-center justify-between"><h2 className="text-xl font-black">A quick match</h2><span className="text-xs text-muted-foreground">OFFLINE · READY</span></div><button onClick={()=>startNewGame(AXIOM)} className="chessly-match-card"><div className="grid h-20 w-20 shrink-0 place-items-center rounded-xl bg-secondary text-5xl">♛</div><div className="min-w-0 flex-1"><div className="font-black">AXIOM <span className="text-xs">🇺🇸</span></div><p className="text-sm text-muted-foreground">1 Elo · The Unbeaten. Maximum-strength engine challenge.</p><span className="mt-2 inline-flex rounded-md bg-emerald-900/40 px-2 py-1 text-xs font-bold text-emerald-300">PLAY A LONG GAME</span></div><span className="rounded-xl bg-lime-500 px-4 py-3 font-black text-black">Play</span></button></section>
 
         <section><div className="mb-3 flex items-center justify-between"><h2 className="text-xl font-black">Ratings</h2><button onClick={()=>nav("profile")} className="text-sm font-bold text-muted-foreground">View All</button></div><div className="grid grid-cols-3 gap-3">{[{icon:"⚡",name:"Blitz",value:profile.elo_blitz},{icon:"🚀",name:"Rapid",value:profile.elo_rapid},{icon:"☀️",name:"Daily",value:profile.elo_classical}].map(r=><div key={r.name} className="rounded-xl border border-border bg-card p-4 text-center"><div className="text-3xl">{r.icon}</div><div className="mt-2 text-xl font-black">{r.value}</div><div className="text-xs text-muted-foreground">{r.name}</div></div>)}</div></section>
 
@@ -501,9 +504,9 @@ function ChesslyHome() {
         <section className="rounded-2xl border border-border bg-card p-4"><h2 className="font-black">Settings</h2><button onClick={()=>setMoveSound(v=>!v)} className="mt-3 flex w-full items-center justify-between rounded-xl bg-secondary p-3"><span className="flex items-center gap-2"><Volume2/> Move sound effects</span><b>{moveSound?"On":"Off"}</b></button><button onClick={()=>setTheme(v=>v==="dark"?"light":"dark")} className="mt-2 flex w-full items-center justify-between rounded-xl border border-border bg-card p-3 text-left"><span className="flex items-center gap-2">{theme==="dark"?<Sun/>:<Moon/>} Appearance</span><b>{theme==="dark"?"Dark mode":"Light mode"}</b></button><button onClick={()=>setAccountOpen(true)} className="mt-2 w-full rounded-xl border border-border p-3 text-left font-semibold">Account settings</button></section>
       </div>}
 
-      {screen === "playhub" && <div className="space-y-5"><button onClick={()=>nav("dashboard")} className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground"><ArrowLeft size={18}/> Dashboard</button><div><p className="text-xs font-bold uppercase tracking-widest text-primary">Choose your game</p><h1 className="text-3xl font-black">Play chess</h1><p className="text-sm text-muted-foreground">Play bots offline or challenge real players online.</p></div><div className="rounded-2xl border border-border bg-card p-4"><label className="mb-2 block text-sm font-bold">Time control</label><select value={selectedTimeControl.id} onChange={(e) => { const preset = GAME_MODES.flatMap((mode) => mode.presets).find((item) => item.id === e.target.value); if (preset) setSelectedTimeControl(preset); }} className="w-full rounded-xl border border-border bg-background px-3 py-3">{GAME_MODES.flatMap((mode) => mode.presets).map((preset) => <option key={preset.id} value={preset.id}>{modeLabel(preset.mode)} · {preset.label}</option>)}</select></div><div className="grid gap-4 sm:grid-cols-2"><button onClick={()=>nav("multiplayer")} className="rounded-2xl border border-border bg-card p-6 text-left transition hover:border-primary"><Users className="h-9 w-9 text-primary"/><h2 className="mt-4 text-2xl font-black">Multiplayer</h2><p className="mt-1 text-sm text-muted-foreground">Find a real player or wait for someone to join.</p></button><button onClick={()=>nav("bots")} className="rounded-2xl border border-border bg-card p-6 text-left transition hover:border-primary"><Bot className="h-9 w-9 text-primary"/><h2 className="mt-4 text-2xl font-black">Bots</h2><p className="mt-1 text-sm text-muted-foreground">Choose a bot, from beginner to advanced.</p></button></div><button onClick={()=>startNewGame(MITTENS)} className="w-full rounded-2xl bg-primary py-4 font-black text-primary-foreground">Challenge Mittens · 1 Elo</button></div>}
+      {screen === "playhub" && <div className="space-y-5"><button onClick={()=>nav("dashboard")} className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground"><ArrowLeft size={18}/> Dashboard</button><div><p className="text-xs font-bold uppercase tracking-widest text-primary">Choose your game</p><h1 className="text-3xl font-black">Play chess</h1><p className="text-sm text-muted-foreground">Play bots offline or challenge real players online.</p></div><div className="rounded-2xl border border-border bg-card p-4"><label className="mb-2 block text-sm font-bold">Time control</label><select value={selectedTimeControl.id} onChange={(e) => { const preset = GAME_MODES.flatMap((mode) => mode.presets).find((item) => item.id === e.target.value); if (preset) setSelectedTimeControl(preset); }} className="w-full rounded-xl border border-border bg-background px-3 py-3">{GAME_MODES.flatMap((mode) => mode.presets).map((preset) => <option key={preset.id} value={preset.id}>{modeLabel(preset.mode)} · {preset.label}</option>)}</select></div><div className="grid gap-4 sm:grid-cols-2"><button onClick={()=>nav("multiplayer")} className="rounded-2xl border border-border bg-card p-6 text-left transition hover:border-primary"><Users className="h-9 w-9 text-primary"/><h2 className="mt-4 text-2xl font-black">Multiplayer</h2><p className="mt-1 text-sm text-muted-foreground">Find a real player or wait for someone to join.</p></button><button onClick={()=>nav("bots")} className="rounded-2xl border border-border bg-card p-6 text-left transition hover:border-primary"><Bot className="h-9 w-9 text-primary"/><h2 className="mt-4 text-2xl font-black">Bots</h2><p className="mt-1 text-sm text-muted-foreground">Choose a bot, from beginner to advanced.</p></button></div><button onClick={()=>startNewGame(AXIOM)} className="w-full rounded-2xl bg-primary py-4 font-black text-primary-foreground">Challenge Axiom · 1 Elo · The Unbeaten</button></div>}
 
-      {screen === "bots" && <div className="space-y-5"><button onClick={()=>nav("playhub")} className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground"><ArrowLeft size={18}/> Back</button><div><p className="text-xs font-bold uppercase tracking-widest text-primary">Choose an opponent</p><h1 className="text-3xl font-black">Bots & Engines</h1></div><div className="rounded-2xl border border-primary/40 bg-primary/10 p-4"><div className="flex items-center justify-between"><div><div className="font-black">🐱 MITTENS</div><p className="text-sm text-muted-foreground">1 Elo · patient, tactical, very strong engine underneath</p></div><button onClick={()=>startNewGame(MITTENS)} className="rounded-xl bg-primary px-4 py-3 font-black text-primary-foreground">Play</button></div></div><BotsCatalog onPlayBot={chooseBot} onPlayEngine={chooseEngine}/></div>}
+      {screen === "bots" && <div className="space-y-5"><button onClick={()=>nav("playhub")} className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground"><ArrowLeft size={18}/> Back</button><div><p className="text-xs font-bold uppercase tracking-widest text-primary">Choose an opponent</p><h1 className="text-3xl font-black">Bots & Engines</h1></div><div className="rounded-2xl border border-primary/40 bg-primary/10 p-4"><div className="flex items-center justify-between"><div><div className="font-black">♛ AXIOM</div><p className="text-sm text-muted-foreground">1 displayed Elo · Chessly’s maximum-strength local engine challenge</p></div><button onClick={()=>startNewGame(AXIOM)} className="rounded-xl bg-primary px-4 py-3 font-black text-primary-foreground">Play</button></div></div><BotsCatalog onPlayBot={chooseBot} onPlayEngine={chooseEngine}/></div>}
 
       {screen === "multiplayer" && <div className="space-y-5"><button onClick={()=>nav("playhub")} className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground"><ArrowLeft size={18}/> Back</button>{!user || user.isAnonymous ? <div className="rounded-2xl border border-primary/30 bg-card p-6"><h2 className="text-xl font-black">Sign in to play real players</h2><p className="mt-2 text-sm text-muted-foreground">Online matches, rating changes and the global leaderboard require a registered Chessly account.</p><button onClick={()=>void signOut()} className="mt-4 w-full rounded-xl bg-primary px-4 py-3 font-bold text-primary-foreground">Switch to email sign-in</button></div> : <MultiplayerLobby preferredTimeControl={selectedTimeControl} onEnterRoom={enterRoom}/>}</div>}
 
