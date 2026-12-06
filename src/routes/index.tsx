@@ -17,6 +17,8 @@ import { AccountModal } from "@/components/chess/AccountModal";
 import { PlayerBar } from "@/components/chess/PlayerBar";
 import { MultiplayerLobby, type MultiplayerGameRow } from "@/components/chess/MultiplayerLobby";
 import { FriendsPanel } from "@/components/chess/FriendsPanel";
+import { TournamentPanel } from "@/components/chess/TournamentPanel";
+import { ChessFeedPanel } from "@/components/chess/ChessFeedPanel";
 import type { ChessBot } from "@/lib/chess/bots";
 import { analyzeMoveForCoach, computeBestMove, type EngineProfile } from "@/lib/chess/engine";
 import type { ChessCoach } from "@/lib/chess/coaches";
@@ -27,7 +29,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { compressProfileImage } from "@/lib/profile-image";
 
 export const Route = createFileRoute("/")({ component: ChesslyHome });
-type Screen = "dashboard" | "profile" | "playhub" | "bots" | "multiplayer" | "friends" | "leaderboard" | "coaches" | "lessons" | "game";
+type Screen = "dashboard" | "profile" | "playhub" | "bots" | "multiplayer" | "friends" | "leaderboard" | "coaches" | "lessons" | "tournaments" | "feed" | "game";
 type MoveRecord = { fenBefore: string; fenAfter: string; san: string; color: "w" | "b"; from: string; to: string; captured?: PieceSymbol | undefined };
 type ReviewRecord = MoveRecord & { grade: string; summary: string };
 type Opponent = { name: string; elo: number; country: string; depth: number; aggression: number; positionalWeight: number; blunderRate: number };
@@ -438,7 +440,7 @@ function ChesslyHome() {
     <header className="chessly-header sticky top-0 z-30 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
         <div className="flex items-center gap-3"><div className="chessly-mark">C<span>♞</span></div><div><div className="font-display text-xl font-black tracking-tight">chessly</div><div className="text-[10px] uppercase tracking-[.2em] text-muted-foreground">Your chess, your pace</div></div></div>
-        <nav className="chessly-desktop-nav hidden items-center gap-1 md:flex" aria-label="Main navigation">{[{id:"dashboard" as Screen,label:"Home"},{id:"playhub" as Screen,label:"Play"},{id:"lessons" as Screen,label:"Puzzles & Learn"},{id:"multiplayer" as Screen,label:"Online"},{id:"leaderboard" as Screen,label:"Rankings"}].map(item=><button key={item.id} type="button" aria-current={screen===item.id?"page":undefined} onClick={()=>nav(item.id)}>{item.label}</button>)}</nav>
+        <nav className="chessly-desktop-nav hidden items-center gap-1 md:flex" aria-label="Main navigation">{[{id:"dashboard" as Screen,label:"Home"},{id:"playhub" as Screen,label:"Play"},{id:"lessons" as Screen,label:"Puzzles & Learn"},{id:"multiplayer" as Screen,label:"Online"},{id:"leaderboard" as Screen,label:"Rankings"},{id:"tournaments" as Screen,label:"Tournaments"},{id:"feed" as Screen,label:"Chess Feed"}].map(item=><button key={item.id} type="button" aria-current={screen===item.id?"page":undefined} onClick={()=>nav(item.id)}>{item.label}</button>)}</nav>
         <div className="flex items-center gap-2"><button type="button" onClick={()=>setTheme(value=>value==="dark"?"light":"dark")} aria-label={theme==="dark"?"Switch to light mode":"Switch to dark mode"} title={theme==="dark"?"Light mode":"Dark mode"} className="chessly-theme-toggle rounded-full border border-border p-2"><span className="sr-only">{theme==="dark"?"Light mode":"Dark mode"}</span>{theme==="dark"?<Sun className="h-5 w-5"/>:<Moon className="h-5 w-5"/>}</button><button onClick={()=>setAccountOpen(true)} className="rounded-full border border-border p-2"><Bell className="h-5 w-5"/></button><button onClick={()=>nav("profile")} className="flex items-center gap-2 rounded-full bg-secondary px-3 py-2 text-sm font-bold"><UserCircle className="h-5 w-5"/><span className="hidden sm:inline">{profile.display_name}</span></button></div>
       </div>
     </header>
@@ -498,6 +500,9 @@ function ChesslyHome() {
         </>}
       </div>}
 
+      {screen === "tournaments" && <div className="space-y-5"><button onClick={()=>nav("dashboard")} className="text-sm font-bold text-muted-foreground">← Dashboard</button><TournamentPanel userId={user?.uid ?? "guest"} profile={profile} signedIn={Boolean(user && !user.isAnonymous)}/></div>}
+      {screen === "feed" && <div className="space-y-5"><button onClick={()=>nav("dashboard")} className="text-sm font-bold text-muted-foreground">← Dashboard</button><ChessFeedPanel/></div>}
+
       {screen === "coaches" && <div className="space-y-5"><button onClick={()=>nav("dashboard")} className="text-sm font-bold text-muted-foreground">← Dashboard</button><h1 className="text-3xl font-black">Chess Coaches</h1><CoachesPanel onPlayCoach={chooseCoach}/></div>}
       {screen === "lessons" && <div className="space-y-5"><button onClick={()=>nav("dashboard")} className="text-sm font-bold text-muted-foreground">← Dashboard</button><h1 className="text-3xl font-black">Learning path</h1><LessonsPath/></div>}
 
@@ -519,8 +524,8 @@ function ChesslyHome() {
     </main>
 
     <nav className="chessly-bottom-nav fixed bottom-0 left-0 right-0 z-40 px-3 pb-[max(env(safe-area-inset-bottom),8px)] pt-2 backdrop-blur">
-      <div className="mx-auto grid max-w-xl grid-cols-6 gap-1">
-        {[{id:"dashboard" as Screen,label:"Home",icon:House},{id:"profile" as Screen,label:"Profile",icon:UserCircle},{id:"playhub" as Screen,label:"Play",icon:Swords},{id:"friends" as Screen,label:"Friends",icon:Users},{id:"lessons" as Screen,label:"Learn",icon:GraduationCap},{id:"leaderboard" as Screen,label:"Ranks",icon:Trophy}].map(item=><button key={item.id} onClick={()=>nav(item.id)} className={`flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-bold ${screen===item.id?"text-primary":"text-muted-foreground"}`}><item.icon className="h-5 w-5"/>{item.label}</button>)}
+      <div className="mx-auto grid max-w-3xl grid-cols-8 gap-1">
+        {[{id:"dashboard" as Screen,label:"Home",icon:House},{id:"profile" as Screen,label:"Profile",icon:UserCircle},{id:"playhub" as Screen,label:"Play",icon:Swords},{id:"friends" as Screen,label:"Friends",icon:Users},{id:"lessons" as Screen,label:"Learn",icon:GraduationCap},{id:"leaderboard" as Screen,label:"Ranks",icon:Trophy},{id:"tournaments" as Screen,label:"Events",icon:Crown},{id:"feed" as Screen,label:"Feed",icon:BookOpen}].map(item=><button key={item.id} onClick={()=>nav(item.id)} className={`flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-bold ${screen===item.id?"text-primary":"text-muted-foreground"}`}><item.icon className="h-5 w-5"/>{item.label}</button>)}
       </div>
     </nav>
     <AccountModal open={accountOpen} onClose={()=>setAccountOpen(false)}/>
