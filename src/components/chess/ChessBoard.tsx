@@ -332,6 +332,10 @@ function ChessBoardView({
             const isLegalTarget = legalTargets.has(sq);
             const isCaptureTarget = legalTargets.get(sq) === true;
             const isKothCenter = highlightKoth && KOTH_CENTER_SQUARES.has(sq);
+            const isPremoveFrom = pendingPremove?.from === sq;
+            const isPremoveTo = pendingPremove?.to === sq;
+            const isPremoveSquare = isPremoveFrom || isPremoveTo;
+            const premovePiece = pendingPremove ? chess.get(pendingPremove.from) : undefined;
             const annotations = squareAnnotations.filter((item) => item.square === sq);
 
             return (
@@ -352,10 +356,9 @@ function ChessBoardView({
                 {annotations.map((item) => (
                   <span key={item.color} className="pointer-events-none absolute inset-0 z-[5]" style={{ backgroundColor: ANNOTATION_COLORS[item.color] }} />
                 ))}
-                {pendingPremove && (pendingPremove.from === sq || pendingPremove.to === sq) && (
-                  <span className="pointer-events-none absolute inset-0 ring-2 ring-inset ring-board-hint/80 bg-board-hint/15" />
-                )}
-                {isLastMove && <span className="pointer-events-none absolute inset-0 bg-board-highlight/45" />}
+                {isLastMove && !isPremoveSquare && <span className="pointer-events-none absolute inset-0 bg-board-highlight/45" />}
+                {isPremoveFrom && <span className="pointer-events-none absolute inset-0 z-[6] border-[3px] border-dashed border-sky-400/90 bg-sky-400/20" />}
+                {isPremoveTo && <span className="pointer-events-none absolute inset-0 z-[6] border-[3px] border-dashed border-sky-400/90 bg-sky-400/25" />}
                 {isSelected && <span className="pointer-events-none absolute inset-0 bg-board-highlight/70" />}
                 {isHint && <span className="pointer-events-none absolute inset-0 ring-4 ring-inset ring-board-hint/90 bg-board-hint/20" />}
                 {isCheckedKing && <span className="pointer-events-none absolute inset-0 bg-destructive/65" />}
@@ -379,9 +382,14 @@ function ChessBoardView({
                   <div
                     draggable={interactive && (piece.color === chess.turn() || (premoveEnabled && piece.color === playerColor)) && (!playerColor || piece.color === playerColor)}
                     onDragStart={(e) => { e.dataTransfer.setData("text/plain", sq); setSelectedSquare(sq); }}
-                    className={`relative z-10 h-[90%] w-[90%] cursor-grab active:cursor-grabbing drop-shadow-sm ${lastMove?.to === sq ? "animate-piece-arrive" : ""}`}
+                    className={`relative z-10 h-[90%] w-[90%] cursor-grab active:cursor-grabbing drop-shadow-sm ${lastMove?.to === sq ? "animate-piece-arrive" : ""} ${isPremoveFrom ? "opacity-45" : ""}`}
                   >
                     <ChessPiece type={piece.type} color={piece.color} />
+                  </div>
+                )}
+                {isPremoveTo && premovePiece && (
+                  <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center opacity-55">
+                    <div className="h-[90%] w-[90%] scale-95"><ChessPiece type={premovePiece.type} color={premovePiece.color} /></div>
                   </div>
                 )}
                 {isLegalTarget && !isCaptureTarget && <span className="pointer-events-none relative z-20 h-3.5 w-3.5 rounded-full bg-background/35" />}
