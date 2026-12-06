@@ -11,9 +11,7 @@ interface AccountModalProps {
 }
 
 export function AccountModal({ open, onClose }: AccountModalProps) {
-  const { user, isGuest, profile, signIn, signUp, signOut, updateProfile } = useAuth();
-  const [tab, setTab] = useState<"signin" | "signup">("signin");
-  const [email, setEmail] = useState("");
+  const { user, isGuest, profile, signInWithGoogle, signOut, updateProfile } = useAuth();
   const [displayName, setDisplayName] = useState(profile.display_name);
   const [country, setCountry] = useState(profile.country);
   const [avatarUrl, setAvatarUrl] = useState<string>(profile.avatar_url ?? "");
@@ -32,32 +30,6 @@ export function AccountModal({ open, onClose }: AccountModalProps) {
     } finally {
       setBusy(false);
     }
-  };
-
-  const handleSignIn = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim()) { toast.error("Enter your email address."); return; }
-    setBusy(true);
-    const { error } = await signIn(email.trim());
-    setBusy(false);
-    if (error) toast.error(error);
-    else toast.success("Sign-in link sent. Check your email.");
-  };
-
-  const handleSignUp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim() || !displayName.trim()) {
-      toast.error("Provide your name and email address.");
-      return;
-    }
-    setBusy(true);
-    const { error } = await signUp({
-      email: email.trim(), displayName: displayName.trim(), country,
-      avatarUrl: avatarUrl.trim() || null,
-    });
-    setBusy(false);
-    if (error) toast.error(error);
-    else toast.success("Account sign-in link sent. Check your email.");
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -204,33 +176,28 @@ export function AccountModal({ open, onClose }: AccountModalProps) {
             </form>
           </div>
         ) : (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Trophy className="h-5 w-5 text-primary" />
-              <h2 className="font-display text-xl font-bold text-foreground">
-                {tab === "signin" ? "Sign In to Chessly" : "Create Chessly Account"}
-              </h2>
+          <div className="space-y-4 text-center">
+            <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-secondary text-2xl font-black text-foreground">G</div>
+            <div>
+              <h2 className="font-display text-xl font-bold text-foreground">Sign in to Chessly</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Use your Google account to save your profile, ratings, friends, and online matches.</p>
             </div>
-            <div className="grid grid-cols-2 gap-1 rounded-lg bg-secondary p-1">
-              <button type="button" onClick={() => setTab("signin")} className={`rounded-md py-1.5 text-xs font-semibold ${tab === "signin" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>Sign In</button>
-              <button type="button" onClick={() => setTab("signup")} className={`rounded-md py-1.5 text-xs font-semibold ${tab === "signup" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>Create Account</button>
-            </div>
-            <form onSubmit={tab === "signin" ? handleSignIn : handleSignUp} className="space-y-3">
-              {tab === "signup" && <>
-                <input required placeholder="Display name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none" />
-                <select value={country} onChange={(e) => setCountry(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none">
-                  {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.flag} {c.name}</option>)}
-                </select>
-                <input placeholder="Avatar image URL (optional)" value={avatarUrl} onChange={(e) => setAvatarUrl(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none" />
-              </>}
-              <input required type="email" placeholder="Email address" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none" />
-              <button type="submit" disabled={busy} className="w-full rounded-lg bg-primary py-2.5 text-sm font-bold text-primary-foreground hover:opacity-95 disabled:opacity-50 flex items-center justify-center gap-2">
-                <UserCheck className="h-4 w-4" /> {busy ? "Sending link..." : "Email me a sign-in link"}
-              </button>
-              <p className="text-xs text-center text-muted-foreground">No password needed. The email link signs you in and verifies your email address.</p>
-            </form>
-          </div>
-        )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                const result = await signInWithGoogle();
+                setBusy(false);
+                if (result.error) toast.error(result.error);
+                else onClose();
+              }}
+              className="flex w-full items-center justify-center gap-3 rounded-xl bg-primary px-4 py-3 font-bold text-primary-foreground disabled:opacity-50"
+            >
+              <span className="rounded bg-white px-2 py-0.5 font-black text-[#4285F4]">G</span>
+              {busy ? "Connecting to Google…" : "Continue with Google"}
+            </button>
+          </div>}
       </div>
     </div>
   );
