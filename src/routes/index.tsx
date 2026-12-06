@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Chess, type PieceSymbol, type Square } from "chess.js";
+import { doc, onSnapshot, updateDoc } from "firebase/firestore";
+import { db } from "@/integrations/firebase/client";
 import {
   ArrowLeft, Bell, Bot, BookOpen, Crown, Gem, GraduationCap, House,
   Menu, Puzzle, RotateCcw, Swords, Trophy, UserCircle, Users, X,
@@ -13,19 +15,23 @@ import { CoachesPanel } from "@/components/chess/CoachesPanel";
 import { LessonsPath } from "@/components/chess/LessonsPath";
 import { AccountModal } from "@/components/chess/AccountModal";
 import { PlayerBar } from "@/components/chess/PlayerBar";
+import { MultiplayerLobby, type MultiplayerGameRow } from "@/components/chess/MultiplayerLobby";
 import type { ChessBot } from "@/lib/chess/bots";
 import { analyzeMoveForCoach, computeBestMove, type EngineProfile } from "@/lib/chess/engine";
 import type { ChessCoach } from "@/lib/chess/coaches";
-import { GAME_MODES, calculateEloDelta, type GameModeId } from "@/lib/chess/modes";
+import { GAME_MODES, calculateEloDelta, type GameModeId, type TimeControlPreset } from "@/lib/chess/modes";
+import { fetchLeaderboard, publishPlayerProfile, type LeaderboardEntry, type LeaderboardRating } from "@/lib/chess/leaderboard";
 import { COUNTRIES } from "@/lib/chess/countries";
 import { useAuth } from "@/hooks/useAuth";
 import { compressProfileImage } from "@/lib/profile-image";
 
 export const Route = createFileRoute("/")({ component: ChesslyHome });
-type Screen = "dashboard" | "profile" | "playhub" | "bots" | "multiplayer" | "coaches" | "lessons" | "game";
-type MultiplayerGameRow = { id: string; current_fen: string };
+type Screen = "dashboard" | "profile" | "playhub" | "bots" | "multiplayer" | "leaderboard" | "coaches" | "lessons" | "game";
+type MoveRecord = { fenBefore: string; fenAfter: string; san: string; color: "w" | "b"; from: string; to: string };
+type ReviewRecord = MoveRecord & { grade: string; summary: string };
 type Opponent = { name: string; elo: number; country: string; depth: number; aggression: number; positionalWeight: number; blunderRate: number };
 const MITTENS: Opponent = { name: "Mittens", elo: 1, country: "US", depth: 3, aggression: 1.35, positionalWeight: 1.35, blunderRate: 0 };
+const DEFAULT_TIME_CONTROL = GAME_MODES.find((mode) => mode.id === "blitz")!.presets.find((preset) => preset.id === "5+0")!;
 const YOU = { name: "You", elo: 1200, country: "SE", badge: "White" };
 
 function playLocalTone(frequency: number, duration = 0.055) {
@@ -65,6 +71,20 @@ function ChesslyHome() {
   const [opponent, setOpponent] = useState<Opponent>(MITTENS);
   const [thinking, setThinking] = useState(false);
   const [roomGame, setRoomGame] = useState<MultiplayerGameRow | null>(null);
+  const [selectedTimeControl, setSelectedTimeControl] = useState<TimeControlPreset>(DEFAULT_TIME_CONTROL);
+  const [clockMs, setClockMs] = useState({ w: DEFAULT_TIME_CONTROL.baseMs, b: DEFAULT_TIME_CONTROL.baseMs });
+  const [gameStarted, setGameStarted] = useState(false);
+  const [endReason, setEndReason] = useState<"timeout" | "resignation" | null>(null);
+  const [winnerColor, setWinnerColor] = useState<"w" | "b" | null>(null);
+  const [moveRecords, setMoveRecords] = useState<MoveRecord[]>([]);
+  const [review, setReview] = useState<ReviewRecord[] | null>(null);
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [showReview, setShowReview] = useState(false);
+  const [premoveEnabled, setPremoveEnabled] = useState(false);
+  const [leaderboardRating, setLeaderboardRating] = useState<LeaderboardRating>("elo_rapid");
+  const [leaderboardEntries, setLeaderboardEntries] = useState<LeaderboardEntry[]>([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [leaderboardError, setLeaderboardError] = useState("");
   const [myColor, setMyColor] = useState<"w"|"b">("w");
   const [moveGrade, setMoveGrade] = useState<{grade:string;summary:string}|null>(null);
   const [moveSound, setMoveSound] = useState(true);
@@ -92,46 +112,176 @@ function ChesslyHome() {
   }, [user?.uid, isGuest]);
 
   const chess = useMemo(() => new Chess(fen), [fen]);
-  const isGameOver = chess.isGameOver();
+  const isGameOver = chess.isGameOver() || endReason !== null;
   const turn = chess.turn();
 
   useEffect(() => {
+    if (!user) return;
+    void publishPlayerProfile(profile).catch((error) => console.warn("Leaderboard profile sync failed", error));
+  }, [user?.uid, profile]);
+
+  useEffect(() => {
+    if (screen !== "leaderboard" || !user) return;
+    let cancelled = false;
+    setLeaderboardLoading(true);
+    setLeaderboardError("");
+    void fetchLeaderboard(leaderboardRating).then((entries) => {
+      if (!cancelled) setLeaderboardEntries(entries);
+    }).catch((error) => {
+      if (!cancelled) setLeaderboardError(error instanceof Error ? error.message : "Leaderboard could not be loaded.");
+    }).finally(() => {
+      if (!cancelled) setLeaderboardLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [screen, leaderboardRating, user?.uid]);
+
+  useEffect(() => {
+    if (!roomGame?.id) return;
+    const unsubscribe = onSnapshot(doc(db, "multiplayer_games", roomGame.id), (snapshot) => {
+      if (!snapshot.exists()) return;
+      const data = snapshot.data() as Omit<MultiplayerGameRow, "id">;
+      const updated = { ...data, id: snapshot.id } as MultiplayerGameRow;
+      setRoomGame(updated);
+      if (updated.current_fen) setFen(updated.current_fen);
+      if (Array.isArray(updated.moves)) setMoveRecords(updated.moves as MoveRecord[]);
+      setClockMs({ w: Number(updated.white_time_ms ?? 0), b: Number(updated.black_time_ms ?? 0) });
+      setGameStarted(updated.status === "active");
+      if (updated.status === "finished") {
+        if (updated.result_reason === "timeout" || updated.result_reason === "resignation") {
+          setEndReason(updated.result_reason);
+        }
+        setWinnerColor(updated.winner === "white" ? "w" : updated.winner === "black" ? "b" : null);
+      }
+    }, (error) => toast.error(`Match sync failed: ${error.message}`));
+    return unsubscribe;
+  }, [roomGame?.id]);
+
+  useEffect(() => {
+    const isActive = screen === "game" && gameStarted && !isGameOver && (!roomGame || roomGame.status === "active");
+    if (!isActive) return;
+    const timer = window.setInterval(() => {
+      setClockMs((current) => {
+        if (current[turn] <= 100) {
+          window.setTimeout(() => {
+            setEndReason((existing) => existing ?? "timeout");
+            setWinnerColor(turn === "w" ? "b" : "w");
+            toast.error(`${turn === "w" ? "White" : "Black"} lost on time.`);
+          }, 0);
+          return { ...current, [turn]: 0 };
+        }
+        return { ...current, [turn]: Math.max(0, current[turn] - 100) };
+      });
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [screen, gameStarted, isGameOver, roomGame?.status, turn]);
+
+  useEffect(() => {
     if (!isGameOver || screen !== "game") return;
+    if (roomGame && roomGame.status !== "active" && roomGame.status !== "finished") return;
     const gameKey = `${roomGame?.id ?? "local"}:${gameCount}:${fen}`;
     if (ratedGameRef.key === gameKey) return;
     ratedGameRef.key = gameKey;
     if (moveSound) playGameEndSound();
-    const result = chess.isDraw() ? "draw" : (chess.isCheckmate() && chess.turn() !== myColor ? "win" : "loss");
-    const score = result === "win" ? 1 : result === "draw" ? 0.5 : 0;
-    const delta = calculateEloDelta(profile.elo_rapid, opponent.elo, score, 32);
-    void recordGameResult({ eloCategory: "elo_rapid", eloDelta: delta, result });
-  }, [isGameOver, screen, fen, roomGame?.id, gameCount, chess, myColor, profile.elo_rapid, opponent.elo, recordGameResult, ratedGameRef, moveSound]);
+
+    let cancelled = false;
+    setReviewLoading(true);
+    void (async () => {
+      const analyzed: ReviewRecord[] = [];
+      for (const move of moveRecords) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+        if (cancelled) return;
+        const feedback = analyzeMoveForCoach(move.fenBefore, move.fenAfter, move.san, move.color, 1);
+        analyzed.push({ ...move, grade: feedback.grade, summary: feedback.summary });
+        setReview([...analyzed]);
+      }
+      if (cancelled) return;
+      setReview(analyzed);
+      setReviewLoading(false);
+
+      const actualWinner = winnerColor ?? (chess.isCheckmate() ? (chess.turn() === "w" ? "b" : "w") : null);
+      const result = endReason
+        ? (actualWinner === myColor ? "win" : "loss")
+        : chess.isDraw() || !actualWinner
+          ? "draw"
+          : actualWinner === myColor ? "win" : "loss";
+      const score = result === "win" ? 1 : result === "draw" ? 0.5 : 0;
+      const isRealRatedMatch = Boolean(
+        roomGame && roomGame.status === "active" && roomGame.white_player_id && roomGame.black_player_id && user && !isGuest
+      );
+      const modeConfig = roomGame
+        ? GAME_MODES.find((mode) => mode.id === roomGame.mode) ?? GAME_MODES[1]!
+        : GAME_MODES.find((mode) => mode.id === "rapid")!;
+      const brilliantCount = analyzed.filter((move) => move.color === myColor && move.grade === "Brilliant").length;
+      const baseDelta = isRealRatedMatch
+        ? calculateEloDelta(profile[modeConfig.eloCategory], opponent.elo, score, 16)
+        : 0;
+      const eloDelta = isRealRatedMatch
+        ? Math.max(-24, Math.min(24, baseDelta + (result === "win" ? Math.min(3, brilliantCount) : 0)))
+        : 0;
+      await recordGameResult({ eloCategory: modeConfig.eloCategory, eloDelta, result });
+
+      if (roomGame && isRealRatedMatch) {
+        const winner = actualWinner === "w" ? "white" : actualWinner === "b" ? "black" : "draw";
+        void updateDoc(doc(db, "multiplayer_games", roomGame.id), {
+          status: "finished",
+          winner,
+          result_reason: endReason ?? (chess.isCheckmate() ? "checkmate" : "draw"),
+          updated_at: new Date().toISOString(),
+        }).catch((error) => console.warn("Could not save match result", error));
+      }
+    })().catch((error) => {
+      console.error("Game review failed", error);
+      if (!cancelled) setReviewLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [isGameOver, screen, fen, roomGame?.id, roomGame?.status, gameCount, chess, myColor, winnerColor, endReason, moveRecords, profile, opponent.elo, recordGameResult, ratedGameRef, moveSound, user?.uid, isGuest]);
 
 
 
   const startNewGame = useCallback((nextOpponent: Opponent = MITTENS) => {
-    setFen(new Chess().fen()); setLastMove(null); setThinking(false);
+    const initialFen = new Chess().fen();
+    setFen(initialFen); setLastMove(null); setThinking(false);
     setRoomGame(null); setMoveGrade(null); setOpponent(nextOpponent);
+    setClockMs({ w: selectedTimeControl.baseMs, b: selectedTimeControl.baseMs });
+    setGameStarted(true); setEndReason(null); setWinnerColor(null);
+    setMoveRecords([]); setReview(null); setShowReview(false);
     setGameCount(v => v + 1);
     setScreen("game");
-  }, []);
+  }, [selectedTimeControl]);
 
   const makeMove = useCallback((from: Square, to: Square, promotion?: PieceSymbol) => {
-    if (thinking || isGameOver || (roomGame && turn !== myColor)) return false;
+    if (thinking || isGameOver || (roomGame && (roomGame.status !== "active" || turn !== myColor))) return false;
     const before = fen;
     const game = new Chess(fen);
     try {
+      const mover = game.turn();
       const move = game.move({ from, to, promotion: promotion ?? "q" });
       if (!move) return false;
-      setFen(game.fen()); setLastMove({ from, to });
+      const after = game.fen();
+      const nextClocks = { ...clockMs, [mover]: clockMs[mover] + selectedTimeControl.incrementMs };
+      const record: MoveRecord = { fenBefore: before, fenAfter: after, san: move.san, color: mover, from, to };
+      const nextRecords = [...moveRecords, record];
+      setFen(after); setLastMove({ from, to }); setClockMs(nextClocks); setMoveRecords(nextRecords);
       if (moveSound) playMoveSound(Boolean(move.captured));
-      if (!roomGame) {
-        const feedback = analyzeMoveForCoach(before, game.fen(), move.san, myColor);
-        setMoveGrade({ grade: feedback.grade, summary: feedback.summary });
+      setMoveGrade(null);
+      if (roomGame) {
+        void updateDoc(doc(db, "multiplayer_games", roomGame.id), {
+          current_fen: after,
+          moves: nextRecords,
+          white_time_ms: nextClocks.w,
+          black_time_ms: nextClocks.b,
+          last_move_at: new Date().toISOString(),
+          status: game.isGameOver() ? "finished" : "active",
+          ...(game.isGameOver() ? {
+            winner: game.isDraw() ? "draw" : (game.turn() === "w" ? "black" : "white"),
+            result_reason: game.isCheckmate() ? "checkmate" : "draw",
+          } : {}),
+          updated_at: new Date().toISOString(),
+        }).catch((error) => toast.error(`Move could not sync: ${error.message}`));
       }
       return true;
     } catch { return false; }
-  }, [fen, thinking, isGameOver, roomGame, turn, myColor, moveSound]);
+  }, [fen, thinking, isGameOver, roomGame, turn, myColor, moveSound, clockMs, selectedTimeControl.incrementMs, moveRecords]);
 
   useEffect(() => {
     if (roomGame || isGameOver || turn !== "b" || screen !== "game") return;
@@ -157,8 +307,18 @@ function ChesslyHome() {
   const chooseEngine = (engine: EngineProfile) => startNewGame({ name: engine.name, elo: engine.elo, country: "US", depth: engine.depth, aggression: engine.aggression, positionalWeight: engine.positionalWeight, blunderRate: engine.blunderRate });
   const chooseCoach = (coach: ChessCoach) => startNewGame({ name: coach.name, elo: coach.elo, country: coach.country, depth: 2, aggression: 1, positionalWeight: 1.1, blunderRate: coach.blunderRate });
   const enterRoom = (game: MultiplayerGameRow, color: "w"|"b") => {
-    setRoomGame(game); setMyColor(color); setFen(game.current_fen); setLastMove(null); setMoveGrade(null); setScreen("game");
-    toast.info("Match connected. Waiting for the opponent's moves to sync.");
+    setRoomGame(game); setMyColor(color); setFen(game.current_fen); setLastMove(null); setMoveGrade(null);
+    setClockMs({ w: game.white_time_ms, b: game.black_time_ms });
+    setGameStarted(game.status === "active"); setEndReason(null); setWinnerColor(null);
+    setMoveRecords(Array.isArray(game.moves) ? game.moves as MoveRecord[] : []);
+    const mode = GAME_MODES.find((item) => item.id === game.mode) ?? GAME_MODES[1]!;
+    const preset = mode.presets.find((item) => item.id === game.time_control) ?? mode.presets[0]!;
+    setSelectedTimeControl(preset);
+    setOpponent(color === "w"
+      ? { name: game.black_name || "Waiting for opponent", elo: game.black_elo, country: game.black_country || "SE", depth: 1, aggression: 1, positionalWeight: 1, blunderRate: 0 }
+      : { name: game.white_name, elo: game.white_elo, country: game.white_country, depth: 1, aggression: 1, positionalWeight: 1, blunderRate: 0 });
+    setReview(null); setShowReview(false); setGameCount((value) => value + 1); setScreen("game");
+    toast.info(game.status === "active" ? "Match connected." : `Room ${game.room_code} created. Waiting for another player.`);
   };
   const nav = (next: Screen) => { setScreen(next); setMobileNav(false); };
 
@@ -234,7 +394,7 @@ function ChesslyHome() {
     <p className="mt-3 text-xs text-muted-foreground">Guest identity is only kept for this browser session.</p>
   </div></div>;
 
-  const moveHistory = chess.history();
+  const moveHistory = moveRecords.map((move) => move.san);
   const won = chess.isCheckmate() && chess.turn() !== myColor;
   const gradeColor = moveGrade?.grade === "Brilliant" ? "text-cyan-300" : moveGrade?.grade === "Blunder" || moveGrade?.grade === "Mistake" ? "text-red-400" : "text-emerald-300";
 
