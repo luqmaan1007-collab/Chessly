@@ -47,6 +47,9 @@ jobs:
       - name: Type-check TypeScript
         run: npx tsc --noEmit
 
+      - name: Run application tests
+        run: npm test
+
       - name: Verify Firebase API key is configured
         run: test -n "$VITE_FIREBASE_API_KEY" || (echo "::error::Set VITE_FIREBASE_API_KEY in GitHub Actions Secrets or Variables." && exit 1)
 
