@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { Color, PieceSymbol } from "chess.js";
 
 interface ChessPieceProps {
@@ -9,7 +10,7 @@ interface ChessPieceProps {
 /**
  * Traditional tournament Staunton vector SVG chess pieces (no image generation).
  */
-export function ChessPiece({ type, color, className = "w-full h-full" }: ChessPieceProps) {
+export const ChessPiece = memo(function ChessPiece({ type, color, className = "w-full h-full" }: ChessPieceProps) {
   const isWhite = color === "w";
   const fill = isWhite ? "#ffffff" : "#1c1c1e";
   const stroke = isWhite ? "#1c1c1e" : "#111113";
@@ -109,4 +110,4 @@ export function ChessPiece({ type, color, className = "w-full h-full" }: ChessPi
         </svg>
       );
   }
-}
+});
