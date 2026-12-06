@@ -54,7 +54,7 @@ function playMoveSound(capture = false) { playLocalTone(capture ? 520 : 390); }
 function playGameEndSound() { playLocalTone(620, 0.12); }
 
 function ChesslyHome() {
-  const { user, isGuest, profile, loading: authLoading, signIn, signUp, recordGameResult, continueAsGuest, updateProfile, emailLinkPending, completeEmailSignIn } = useAuth();
+  const { user, isGuest, profile, loading: authLoading, signIn, signUp, recordGameResult, continueAsGuest, updateProfile, signOut, emailLinkPending, completeEmailSignIn } = useAuth();
   const [authMode, setAuthMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState(profile.display_name === "Guest Player" ? "" : profile.display_name);
@@ -461,10 +461,11 @@ function ChesslyHome() {
 
       {screen === "bots" && <div className="space-y-5"><button onClick={()=>nav("playhub")} className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground"><ArrowLeft size={18}/> Back</button><div><p className="text-xs font-bold uppercase tracking-widest text-primary">Choose an opponent</p><h1 className="text-3xl font-black">Bots & Engines</h1></div><div className="rounded-2xl border border-primary/40 bg-primary/10 p-4"><div className="flex items-center justify-between"><div><div className="font-black">🐱 MITTENS</div><p className="text-sm text-muted-foreground">1 Elo · patient, tactical, very strong engine underneath</p></div><button onClick={()=>startNewGame(MITTENS)} className="rounded-xl bg-primary px-4 py-3 font-black text-primary-foreground">Play</button></div></div><BotsCatalog onPlayBot={chooseBot} onPlayEngine={chooseEngine}/></div>}
 
-      {screen === "multiplayer" && <div className="space-y-5"><button onClick={()=>nav("playhub")} className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground"><ArrowLeft size={18}/> Back</button><MultiplayerLobby onEnterRoom={enterRoom}/></div>}
+      {screen === "multiplayer" && <div className="space-y-5"><button onClick={()=>nav("playhub")} className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground"><ArrowLeft size={18}/> Back</button>{!user || user.isAnonymous ? <div className="rounded-2xl border border-primary/30 bg-card p-6"><h2 className="text-xl font-black">Sign in to play real players</h2><p className="mt-2 text-sm text-muted-foreground">Online matches, rating changes and the global leaderboard require a registered Chessly account.</p><button onClick={()=>void signOut()} className="mt-4 w-full rounded-xl bg-primary px-4 py-3 font-bold text-primary-foreground">Switch to email sign-in</button></div> : <MultiplayerLobby preferredTimeControl={selectedTimeControl} onEnterRoom={enterRoom}/>}</div>}
 
       {screen === "leaderboard" && <div className="space-y-5">
         <button onClick={()=>nav("dashboard")} className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground"><ArrowLeft size={18}/> Dashboard</button>
+        {!user || user.isAnonymous ? <div className="rounded-2xl border border-primary/30 bg-card p-6"><h2 className="text-xl font-black">Sign in to view the leaderboard</h2><p className="mt-2 text-sm text-muted-foreground">Registered player ratings appear here after online matches.</p><button onClick={()=>void signOut()} className="mt-4 w-full rounded-xl bg-primary px-4 py-3 font-bold text-primary-foreground">Switch to email sign-in</button></div> : <>
         <div><p className="text-xs font-bold uppercase tracking-widest text-primary">Chessly rankings</p><h1 className="text-3xl font-black">Leaderboard</h1><p className="text-sm text-muted-foreground">Top registered Chessly players, ranked by their selected rating.</p></div>
         <select value={leaderboardRating} onChange={(e)=>setLeaderboardRating(e.target.value as LeaderboardRating)} className="w-full rounded-xl border border-border bg-card px-4 py-3">
           <option value="elo_bullet">Bullet</option><option value="elo_blitz">Blitz</option><option value="elo_rapid">Rapid</option><option value="elo_classical">Classical</option><option value="elo_fischer">Chess960 / Variants</option>
@@ -480,6 +481,7 @@ function ChesslyHome() {
             <div className="font-mono text-lg font-black text-primary">{entry[leaderboardRating]}</div>
           </div>)}
         </div>
+        </>}
       </div>}
 
       {screen === "coaches" && <div className="space-y-5"><button onClick={()=>nav("dashboard")} className="text-sm font-bold text-muted-foreground">← Dashboard</button><h1 className="text-3xl font-black">Chess Coaches</h1><CoachesPanel onPlayCoach={chooseCoach}/></div>}
