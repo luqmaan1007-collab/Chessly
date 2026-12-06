@@ -436,7 +436,7 @@ function ChessBoardView({
           const isKnightMove = (dx === 1 && dy === 2) || (dx === 2 && dy === 1);
           // Route every annotation through a clear right-angle elbow.
           // Knight arrows use the familiar L-shaped path; other arrows use the same bold elbow style.
-          const bendX = isKnightMove && dx === 2 ? start.x : end.x;
+          const bendX = isKnightMove && dx === 1 ? start.x : end.x;
           const bendY = isKnightMove && dx === 1 ? end.y : start.y;
           const path = `M ${start.x} ${start.y} L ${bendX} ${bendY} L ${end.x} ${end.y}`;
           return (
