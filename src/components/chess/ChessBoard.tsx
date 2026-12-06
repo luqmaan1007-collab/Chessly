@@ -304,7 +304,7 @@ export function ChessBoard({
   return (
     <div
       ref={boardRef}
-      className="relative w-full aspect-square select-none overflow-hidden rounded-lg border-2 border-border shadow-xl touch-pan-y"
+      className="relative w-full aspect-square select-none overflow-hidden rounded-lg border-2 border-border shadow-xl touch-none"
       onPointerDown={handleBoardPointerDown}
       onPointerMove={handleBoardPointerMove}
       onPointerUp={handleBoardPointerUp}
