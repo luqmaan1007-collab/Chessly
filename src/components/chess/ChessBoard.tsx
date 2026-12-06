@@ -167,17 +167,12 @@ function ChessBoardView({
   };
 
   const handleBoardPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === "mouse" && event.button === 0) {
+    const isPrimaryPointer = event.button === 0;
+    if (isPrimaryPointer) {
       clearAnnotations();
-      return;
-    }
-    const isRightClick = event.pointerType === "mouse" && event.button === 2;
-    const isTouch = event.pointerType === "touch";
-    if (!isRightClick && !isTouch) return;
-    const from = squareAtPoint(event.clientX, event.clientY);
-    if (!from) return;
-    if (isRightClick) event.preventDefault();
-    if (isTouch) {
+      if (!interactive) return;
+      const from = squareAtPoint(event.clientX, event.clientY);
+      if (!from) return;
       const piece = chess.get(from);
       const canPickUp = Boolean(piece && (
         (piece.color === chess.turn() && (!playerColor || piece.color === playerColor)) ||
@@ -186,10 +181,18 @@ function ChessBoardView({
       if (canPickUp) {
         touchDragRef.current = from;
         setSelectedSquare(from);
-        try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* pointer capture may be unavailable */ }
-        return;
+        event.preventDefault();
+        try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable */ }
       }
+      return;
     }
+
+    const isRightClick = event.pointerType === "mouse" && event.button === 2;
+    const isTouch = event.pointerType === "touch";
+    if (!isRightClick && !isTouch) return;
+    const from = squareAtPoint(event.clientX, event.clientY);
+    if (!from) return;
+    if (isRightClick) event.preventDefault();
     gestureRef.current = {
       pointerId: event.pointerId,
       pointerType: event.pointerType,
@@ -199,7 +202,7 @@ function ChessBoardView({
       startY: event.clientY,
       active: isRightClick,
     };
-    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable in older WebViews */ }
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable */ }
     if (isTouch) {
       if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = setTimeout(() => {
@@ -403,8 +406,7 @@ function ChessBoardView({
                 )}
                 {piece && (
                   <div
-                    draggable={interactive && (piece.color === chess.turn() || (premoveEnabled && piece.color === playerColor)) && (!playerColor || piece.color === playerColor)}
-                    onDragStart={(e) => { e.dataTransfer.setData("text/plain", sq); setSelectedSquare(sq); }}
+                    draggable={false}
                     className={`relative z-10 h-[90%] w-[90%] cursor-grab active:cursor-grabbing drop-shadow-sm ${lastMove?.to === sq ? "animate-piece-arrive" : ""} ${isPremoveFrom ? "opacity-45" : ""}`}
                   >
                     <ChessPiece type={piece.type} color={piece.color} />
