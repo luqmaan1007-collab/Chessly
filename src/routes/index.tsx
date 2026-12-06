@@ -137,7 +137,7 @@ function ChesslyHome() {
     let cancelled = false;
     setLeaderboardLoading(true);
     setLeaderboardError("");
-    void fetchLeaderboard(leaderboardRating).then((entries) => {
+    void publishPlayerProfile(profile).then(() => fetchLeaderboard(leaderboardRating)).then((entries) => {
       if (!cancelled) setLeaderboardEntries(entries);
     }).catch((error) => {
       if (!cancelled) setLeaderboardError(error instanceof Error ? error.message : "Leaderboard could not be loaded.");
@@ -155,7 +155,12 @@ function ChesslyHome() {
       const updated = { ...data, id: snapshot.id } as MultiplayerGameRow;
       setRoomGame(updated);
       if (updated.current_fen) setFen(updated.current_fen);
-      if (Array.isArray(updated.moves)) setMoveRecords(updated.moves as MoveRecord[]);
+      if (Array.isArray(updated.moves)) {
+        const syncedMoves = updated.moves as MoveRecord[];
+        setMoveRecords(syncedMoves);
+        const last = syncedMoves[syncedMoves.length - 1];
+        if (last) setLastMove({ from: last.from, to: last.to });
+      }
       setClockMs({ w: Number(updated.white_time_ms ?? 0), b: Number(updated.black_time_ms ?? 0) });
       setGameStarted(updated.status === "active");
       if (updated.status === "finished") {
