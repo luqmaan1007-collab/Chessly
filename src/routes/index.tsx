@@ -85,7 +85,7 @@ function ChesslyHome() {
   const [selectedTimeControl, setSelectedTimeControl] = useState<TimeControlPreset>(DEFAULT_TIME_CONTROL);
   const [clockMs, setClockMs] = useState({ w: DEFAULT_TIME_CONTROL.baseMs, b: DEFAULT_TIME_CONTROL.baseMs });
   const clockMsRef = useMemo(() => ({ current: clockMs }), []);
-  const lastGradedMoveRef = useMemo(() => ({ key: "" }), []);
+  const lastGradedMoveRef = useMemo(() => ({ current: { key: "" } }), []);
   const gradeMove = useCallback((record: MoveRecord) => {
     const key = `${record.fenAfter}|${record.san}`;
     if (lastGradedMoveRef.current.key === key) return;
