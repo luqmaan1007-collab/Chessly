@@ -1,13 +1,18 @@
 import { getApps, initializeApp } from "firebase/app";
 import type { Auth, User } from "firebase/auth";
+import { Capacitor } from "@capacitor/core";
+import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
 import {
   browserLocalPersistence,
+  GoogleAuthProvider,
   getAuth,
   isSignInWithEmailLink,
   onAuthStateChanged,
   sendSignInLinkToEmail,
   setPersistence,
   signInWithEmailLink,
+  signInWithCredential,
+  signInWithPopup,
   signOut,
 } from "firebase/auth";
 
@@ -36,6 +41,28 @@ function getClientAuth(): Auth {
 }
 
 export const EMAIL_STORAGE_KEY = "chessly_email_for_signin";
+
+export async function signInWithGoogleFirebase(): Promise<void> {
+  const auth = getClientAuth();
+  await setPersistence(auth, browserLocalPersistence);
+
+  if (Capacitor.isNativePlatform()) {
+    const result = await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true });
+    const idToken = result.credential?.idToken;
+    const accessToken = result.credential?.accessToken;
+    if (!idToken && !accessToken) {
+      throw new Error("Google sign-in did not return an authentication token. Check the Android OAuth client and signing SHA-1 in Firebase.");
+    }
+    const credential = GoogleAuthProvider.credential(idToken ?? undefined, accessToken ?? undefined);
+    await signInWithCredential(auth, credential);
+    return;
+  }
+
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  await signInWithPopup(auth, provider);
+}
+
 
 export async function initializeFirebaseAuth(): Promise<void> {
   await setPersistence(getClientAuth(), browserLocalPersistence);
