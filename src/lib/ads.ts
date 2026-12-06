@@ -16,7 +16,7 @@ export async function showRewardedHintAd(): Promise<boolean> {
     maxAdContentRating: MaxAdContentRating.Teen,
   });
   await initialization;
-  await AdMob.prepareRewardVideoAd({ adId, isTesting: false, npa: true });
+  await AdMob.prepareRewardVideoAd({ adId, isTesting: !production, npa: true });
   const reward = await AdMob.showRewardVideoAd();
   return Number(reward.amount) > 0;
 }
