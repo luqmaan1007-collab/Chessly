@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "955664702668",
+    "firebase_url": "https://chey-c2f06-default-rtdb.firebaseio.com",
+    "project_id": "chey-c2f06",
+    "storage_bucket": "chey-c2f06.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:955664702668:android:8e3b779c5f8001b6397669",
+        "android_client_info": {
+          "package_name": "com.chessly.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "955664702668-k17p8ohokaaifjbp2e4c17cmqd4fl7i2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.chessly.app",
+            "certificate_hash": "d481f00ce6a2855c1dd95d91d9545a518ba04cd8"
+          }
+        },
+        {
+          "client_id": "955664702668-nnelbppva8sbfmre9i3e3u0e3hn8lkat.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDms1-69AWkJGbIM_HFQkl3AHbMwVAvuyw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "955664702668-nnelbppva8sbfmre9i3e3u0e3hn8lkat.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
