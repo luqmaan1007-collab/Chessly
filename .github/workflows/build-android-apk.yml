@@ -11,7 +11,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,43 +25,30 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: "21"
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Install Capacitor
-        run: |
-          npm install @capacitor/core@^7 @capacitor/android@^7
-          npm install -D @capacitor/cli@^7
-
-      - name: Configure Capacitor
-        run: |
-          cat > capacitor.config.json <<'EOF'
-          {
-            "appId": "com.chessly.app",
-            "appName": "Chessly",
-            "webDir": "dist"
-          }
-          EOF
-
-      - name: Build Chessly
+      - name: Build static Chessly web app
         run: npm run build
+
+      - name: Verify static entry point
+        run: test -s dist/index.html
 
       - name: Generate Android project
         run: npx cap add android
 
-      - name: Copy web assets
+      - name: Sync bundled web assets
         run: npx cap sync android
 
-      - name: Build APK
+      - name: Build debug APK
         working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+        run: ./gradlew assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Chessly-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
