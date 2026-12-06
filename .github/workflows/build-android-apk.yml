@@ -62,6 +62,9 @@ jobs:
       - name: Generate Android project
         run: npx cap add android
 
+      - name: Configure production AdMob application ID
+        run: node scripts/configure-admob-android.mjs
+
       - name: Configure Firebase Android App Links
         run: node scripts/configure-android-deep-links.mjs
 
