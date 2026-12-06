@@ -83,14 +83,18 @@ function ChesslyHome() {
   const [selectedTimeControl, setSelectedTimeControl] = useState<TimeControlPreset>(DEFAULT_TIME_CONTROL);
   const [clockMs, setClockMs] = useState({ w: DEFAULT_TIME_CONTROL.baseMs, b: DEFAULT_TIME_CONTROL.baseMs });
   const clockMsRef = useMemo(() => ({ current: clockMs }), []);
+  const lastGradedMoveRef = useMemo(() => ({ key: "" }), []);
   const gradeMove = useCallback((record: MoveRecord) => {
+    const key = `${record.fenAfter}|${record.san}`;
+    if (lastGradedMoveRef.current.key === key) return;
+    lastGradedMoveRef.current.key = key;
     window.setTimeout(() => {
       try {
         const feedback = analyzeMoveForCoach(record.fenBefore, record.fenAfter, record.san, record.color, 1);
         setMoveGrade({ grade: feedback.grade, summary: feedback.summary, square: record.to, color: record.color });
       } catch { /* move grading is supplementary and must never block play */ }
     }, 0);
-  }, []);
+  }, [lastGradedMoveRef]);
   clockMsRef.current = clockMs;
   const [gameStarted, setGameStarted] = useState(false);
   const [endReason, setEndReason] = useState<"timeout" | "resignation" | null>(null);
@@ -183,7 +187,10 @@ function ChesslyHome() {
         const syncedMoves = updated.moves as MoveRecord[];
         setMoveRecords(syncedMoves);
         const last = syncedMoves[syncedMoves.length - 1];
-        if (last) setLastMove({ from: last.from, to: last.to });
+        if (last) {
+          setLastMove({ from: last.from, to: last.to });
+          if (last.color !== myColor) gradeMove(last);
+        }
       }
       setClockMs({ w: Number(updated.white_time_ms ?? 0), b: Number(updated.black_time_ms ?? 0) });
       setGameStarted(updated.status === "active");
@@ -195,7 +202,7 @@ function ChesslyHome() {
       }
     }, (error) => toast.error(`Match sync failed: ${error.message}`));
     return unsubscribe;
-  }, [roomGame?.id]);
+  }, [roomGame?.id, myColor, gradeMove]);
 
   useEffect(() => {
     const isActive = screen === "game" && gameStarted && !isGameOver && (!roomGame || roomGame.status === "active");
@@ -282,6 +289,7 @@ function ChesslyHome() {
 
   const startNewGame = useCallback((nextOpponent: Opponent = MITTENS) => {
     const initialFen = new Chess().fen();
+    lastGradedMoveRef.current.key = "";
     setFen(initialFen); setLastMove(null); setThinking(false);
     setRoomGame(null); setMoveGrade(null); setPremoveEnabled(false); setOpponent(nextOpponent);
     setClockMs({ w: selectedTimeControl.baseMs, b: selectedTimeControl.baseMs });
@@ -289,7 +297,7 @@ function ChesslyHome() {
     setMoveRecords([]); setReview(null); setShowReview(false); setReviewIndex(-1);
     setGameCount(v => v + 1);
     setScreen("game");
-  }, [selectedTimeControl]);
+  }, [selectedTimeControl, lastGradedMoveRef]);
 
   const makeMove = useCallback((from: Square, to: Square, promotion?: PieceSymbol, isPremove = false) => {
     if (thinking || isGameOver || turn !== myColor || (roomGame && roomGame.status !== "active")) return false;
@@ -424,7 +432,6 @@ function ChesslyHome() {
   const moveHistory = moveRecords.map((move) => move.san);
   const resolvedWinner = winnerColor ?? (chess.isCheckmate() ? (chess.turn() === "w" ? "b" : "w") : null);
   const won = resolvedWinner === myColor;
-  const gradeColor = moveGrade?.grade === "Brilliant" ? "text-cyan-300" : moveGrade?.grade === "Blunder" || moveGrade?.grade === "Mistake" ? "text-red-400" : "text-emerald-300";
 
   return <div className="min-h-screen bg-background pb-24 text-foreground">
     <header className="chessly-header sticky top-0 z-30 backdrop-blur">
