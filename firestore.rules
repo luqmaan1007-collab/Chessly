@@ -45,6 +45,33 @@ service cloud.firestore {
 
       allow delete: if false;
     }
+
+    match /tournaments/{tournamentId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.hostId == request.auth.uid
+        && request.resource.data.status == "registration"
+        && request.resource.data.playerLimit in [4, 8, 16, 32, 64]
+        && request.resource.data.rounds is list;
+      allow update: if signedIn()
+        && resource.data.hostId == request.auth.uid
+        && request.resource.data.hostId == resource.data.hostId
+        && request.resource.data.playerLimit == resource.data.playerLimit
+        && request.resource.data.mode == resource.data.mode;
+      allow delete: if false;
+
+      match /players/{playerId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.auth.uid == playerId
+          && get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.status == "registration"
+          && request.resource.data.status == "active";
+        allow update: if signedIn()
+          && get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.hostId == request.auth.uid;
+        allow delete: if false;
+      }
+    }
+
     match /friend_requests/{requestId} {
       allow create: if signedIn()
         && request.resource.data.from_uid == request.auth.uid
