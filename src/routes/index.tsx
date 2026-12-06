@@ -359,29 +359,45 @@ function ChesslyHome() {
 
   useEffect(() => {
     if (roomGame || isGameOver || turn !== "b" || screen !== "game") return;
+    let cancelled = false;
     setThinking(true);
-    // Axiom deliberately takes its time and plays a full search instead of moving instantly.
-    const delay = opponent.name === "Axiom" ? 1700 + Math.floor(Math.random() * 1100) : 900;
+    const delay = opponent.name === "Axiom" ? 1200 + Math.floor(Math.random() * 800) : 650;
     const timer = window.setTimeout(() => {
-      const result = computeBestMove(fen, { ...opponent, chess960: isChess960 });
-      if (result) {
+      try {
         const game = createChess(fen, isChess960);
+        const legalMoves = game.moves({ verbose: true });
+        if (legalMoves.length === 0) return;
+        let selectedMove = null;
         try {
-          const before = fen;
-          const move = game.move(result.move);
-          const after = game.fen();
-          setFen(after); setLastMove({ from: move.from, to: move.to }); setHintMove(null);
-          const record: MoveRecord = { fenBefore: before, fenAfter: after, san: move.san, color: "b", from: move.from, to: move.to, captured: move.captured as PieceSymbol | undefined };
-          setMoveRecords((records) => [...records, record]);
-          gradeMove(record);
-          setClockMs((clocks) => ({ ...clocks, b: clocks.b + selectedTimeControl.incrementMs }));
-          if (moveSound) playMoveSound(Boolean(move.captured));
-        } catch { /* stale position */ }
+          selectedMove = computeBestMove(fen, { ...opponent, chess960: isChess960 })?.move ?? null;
+        } catch (error) {
+          console.warn("Bot search failed; choosing a legal fallback move.", error);
+        }
+        if (!selectedMove) selectedMove = legalMoves[Math.floor(Math.random() * legalMoves.length)]!;
+        const before = fen;
+        const move = game.move(selectedMove);
+        if (!move || cancelled) return;
+        const after = game.fen();
+        setFen(after);
+        setLastMove({ from: move.from, to: move.to });
+        setHintMove(null);
+        const record: MoveRecord = { fenBefore: before, fenAfter: after, san: move.san, color: "b", from: move.from, to: move.to, captured: move.captured as PieceSymbol | undefined };
+        setMoveRecords((records) => [...records, record]);
+        gradeMove(record);
+        setClockMs((clocks) => ({ ...clocks, b: clocks.b + selectedTimeControl.incrementMs }));
+        if (moveSound) playMoveSound(Boolean(move.captured));
+      } catch (error) {
+        console.error("Bot failed to make a move.", error);
+      } finally {
+        if (!cancelled) setThinking(false);
       }
-      setThinking(false);
     }, delay);
-    return () => window.clearTimeout(timer);
-  }, [fen, turn, isGameOver, opponent, roomGame, screen, moveSound, gradeMove, isChess960]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      setThinking(false);
+    };
+  }, [fen, turn, isGameOver, opponent, roomGame, screen, moveSound, gradeMove, isChess960, selectedTimeControl.incrementMs]);
 
   const requestHint = () => {
     if (isGameOver || !gameStarted || (roomGame && turn !== myColor)) {
@@ -407,15 +423,9 @@ function ChesslyHome() {
     try {
       const rewarded = await showRewardedHintAd();
       if (!rewarded) { toast.info("The ad did not grant a reward. No hints were added."); return; }
-      const watched = hintAdsWatched + 1;
-      if (watched >= 2) {
-        setHintsRemaining(3);
-        setHintAdsWatched(0);
-        toast.success("You earned 3 new hints.");
-      } else {
-        setHintAdsWatched(watched);
-        toast.success("Reward received. Watch 1 more ad to refill 3 hints.");
-      }
+      setHintsRemaining((count) => Math.min(3, count + 3));
+      setHintAdsWatched(0);
+      toast.success("Reward received! 3 hints added.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Rewarded ad is unavailable right now.");
     } finally { setAdBusy(false); }
@@ -570,7 +580,7 @@ function ChesslyHome() {
         <div className="flex gap-2"><button disabled={isGameOver||!gameStarted} onClick={()=>{setEndReason("resignation");setWinnerColor(myColor==="w"?"b":"w");toast.info("You resigned. The opponent wins.");}} className="flex-1 rounded-xl border border-destructive/40 px-4 py-2 font-bold text-destructive disabled:opacity-40">Resign</button><button onClick={()=>{const next=!showReview;setShowReview(next);if(next)setReviewIndex(Math.max(-1,moveRecords.length-1));}} disabled={!isGameOver} className="flex-1 rounded-xl border border-border px-4 py-2 font-bold disabled:opacity-40">{reviewLoading?"Reviewing…":showReview?"Hide review":"Game review"}</button></div>
         {roomGame && <SafetyCenter user={user} targetUserId={roomGame.white_player_id===user?.uid?roomGame.black_player_id:roomGame.white_player_id} targetName={opponent.name} gameId={roomGame.id}/>}
         {isGameOver && <div className="rounded-2xl border border-primary/40 bg-gradient-to-br from-[#203d2c] to-card p-6 text-center shadow-xl"><div className="text-5xl">{resolvedWinner ? (won ? "🏆" : "♟") : "🤝"}</div><h2 className="mt-3 text-3xl font-black">{endReason === "timeout" ? "TIME OUT" : endReason === "resignation" ? "RESIGNED" : chess.isCheckmate() ? "CHECKMATE" : "DRAW"}</h2><p className="mt-2 text-muted-foreground">{endReason === "timeout" ? `${winnerColor === myColor ? "Your opponent" : "You"} lost on time. ${winnerColor === myColor ? "You win!" : `${opponent.name} wins.`}` : endReason === "resignation" ? (won ? "Your opponent resigned. You win!" : "You resigned. Your opponent wins.") : resolvedWinner ? (won ? "You won the game!" : `${opponent.name} wins this game.`) : "The game ended in a draw."}</p><p className="mt-2 text-sm font-bold text-primary">{roomGame ? lastEloChange === null ? "Calculating rating…" : `ELO ${lastEloChange > 0 ? "+" : ""}${lastEloChange}` : "Bot practice · no ELO change"}</p><div className="mt-4 flex gap-2"><button onClick={()=>startNewGame(opponent)} className="flex-1 rounded-xl bg-primary px-4 py-3 font-bold text-primary-foreground">Play again</button><button onClick={()=>nav("dashboard")} className="flex-1 rounded-xl border border-border px-4 py-3 font-bold">Dashboard</button></div></div>}
-        <div className="rounded-2xl border border-border bg-card p-4"><div className="flex items-center justify-between"><b>{isGameOver ? (endReason === "timeout" ? `${winnerColor === myColor ? opponent.name : profile.display_name} lost on time` : endReason === "resignation" ? (won ? "Opponent resigned" : "You resigned") : chess.isCheckmate() ? `Checkmate — ${won ? "You win!" : `${opponent.name} wins`}` : "Game drawn") : !gameStarted ? "Waiting for opponent…" : thinking ? `${opponent.name} is thinking…` : turn===myColor ? "Your move" : `${opponent.name}'s move`}</b><span className="text-xs text-muted-foreground">{moveHistory.length} moves</span></div>
+        <div className="rounded-2xl border border-border bg-card p-4"><div className="flex items-center justify-between"><b>{isGameOver ? (endReason === "timeout" ? `${winnerColor === myColor ? opponent.name : profile.display_name} lost on time` : endReason === "resignation" ? (won ? "Opponent resigned" : "You resigned") : chess.isCheckmate() ? `Checkmate — ${won ? "You win!" : `${opponent.name} wins`}` : "Game drawn") : !gameStarted ? "Waiting for opponent…" : thinking ? `${opponent.name} is thinking…` : turn===myColor ? "Your move" : `${opponent.name}'s move`}</b><span className="text-xs text-muted-foreground">{moveHistory.length} {moveHistory.length === 1 ? "move" : "moves"}</span></div>
           {moveGrade && <div className="mt-3 rounded-xl bg-secondary p-3"><span className={`inline-flex rounded-full border px-3 py-1 text-xs font-black uppercase tracking-wide ${moveGrade.grade==="Brilliant"?"border-cyan-500/40 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300":moveGrade.grade==="Great"?"border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300":moveGrade.grade==="Good"?"border-green-500/40 bg-green-500/15 text-green-700 dark:text-green-300":moveGrade.grade==="Inaccuracy"?"border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300":moveGrade.grade==="Mistake"?"border-orange-500/40 bg-orange-500/15 text-orange-800 dark:text-orange-300":"border-red-500/40 bg-red-500/15 text-red-700 dark:text-red-300"}`}>{moveGrade.grade}</span><p className="mt-1 text-sm text-muted-foreground">{moveGrade.summary}</p></div>}
           {showReview && <div className="mt-3 rounded-xl border border-border bg-secondary/60 p-3"><div className="mb-2 flex items-center justify-between"><b>Game review</b><span className="text-xs text-muted-foreground">{review?.length ?? 0} / {moveRecords.length} moves</span></div>{reviewLoading && <p className="text-xs text-muted-foreground">Analyzing moves…</p>}<div className="mb-3 flex items-center gap-2"><button type="button" disabled={reviewIndex < 0} onClick={()=>setReviewIndex((index)=>Math.max(-1,index-1))} className="rounded-lg border border-border px-3 py-1.5 text-xs font-bold disabled:opacity-40">Previous</button><span className="flex-1 text-center text-xs text-muted-foreground">{reviewIndex < 0 ? "Starting position" : `After move ${reviewIndex+1}`}</span><button type="button" disabled={reviewIndex >= moveRecords.length-1} onClick={()=>setReviewIndex((index)=>Math.min(moveRecords.length-1,index+1))} className="rounded-lg border border-border px-3 py-1.5 text-xs font-bold disabled:opacity-40">Next</button></div>{review?.map((item,index)=><button type="button" key={index} onClick={()=>setReviewIndex(index)} className={`flex w-full items-start gap-3 border-t border-border py-2 text-left first:border-0 ${reviewIndex===index?"rounded-lg bg-primary/10":""}`}><span className="w-14 shrink-0 font-mono text-xs font-bold">{Math.floor(index/2)+1}{item.color==="w"?".":"…"} {item.san}</span><div className="min-w-0"><span className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wide ${item.grade==="Brilliant"?"border-cyan-500/40 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300":item.grade==="Great"?"border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300":item.grade==="Good"?"border-green-500/40 bg-green-500/10 text-green-700 dark:text-green-300":item.grade==="Inaccuracy"?"border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300":item.grade==="Mistake"?"border-orange-500/40 bg-orange-500/15 text-orange-800 dark:text-orange-300":"border-red-500/40 bg-red-500/15 text-red-700 dark:text-red-300"}`}>{item.grade}</span><p className="text-xs text-muted-foreground">{item.summary}</p></div></button>)}</div>}
           <div className="mt-3 flex flex-wrap gap-2"><button onClick={()=>startNewGame(opponent)} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground"><RotateCcw className="mr-1 inline h-4 w-4"/> New game</button><button onClick={()=>startNewGame(opponent)} className="rounded-xl border border-border px-4 py-2 font-bold">Restart game</button></div>
