@@ -351,3 +351,23 @@ body {
 .chessly-desktop-nav button[aria-current="page"] { background:var(--accent);color:var(--foreground); }
 @media (max-width:767px) { .chessly-desktop-nav { display:none; } }
 @media (max-width:420px) { .chessly-hero { padding:20px; } .chessly-hero-art { flex-basis:82px;width:82px;height:108px; } .chessly-hero-art span { font-size:55px; } }
+
+
+@keyframes chessly-piece-slide {
+  0% {
+    transform: translate(var(--piece-from-x, 0), var(--piece-from-y, 0)) scale(1.06);
+    filter: drop-shadow(0 5px 5px rgb(0 0 0 / 0.28));
+  }
+  72% { transform: translate(0, 0) scale(1.035); }
+  100% {
+    transform: translate(0, 0) scale(1);
+    filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.12));
+  }
+}
+.animate-piece-arrive {
+  animation: chessly-piece-slide 190ms cubic-bezier(.2,.8,.25,1) both;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-piece-arrive { animation-duration: 1ms; }
+}
