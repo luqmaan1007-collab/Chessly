@@ -145,7 +145,7 @@ function ChessBoardView({
   const finishAnnotation = (to: Square | null) => {
     const gesture = gestureRef.current;
     if (!gesture?.active) return;
-    // The following synthetic click would otherwise clear the arrow we just drew.\n    suppressClickRef.current = gesture.pointerType !== "right-mouse";
+    // The following synthetic click would otherwise clear the arrow we just drew.\n    if (gesture.pointerType !== "right-mouse") {\n      suppressClickRef.current = true;\n      window.setTimeout(() => { suppressClickRef.current = false; }, 0);\n    }
     if (to) {
       if (to === gesture.from) {
         setSquareAnnotations((current) => {
@@ -229,7 +229,7 @@ function ChessBoardView({
       const to = squareAtPoint(event.clientX, event.clientY);
       touchDragRef.current = null;
       dragStartPointRef.current = null;
-      suppressClickRef.current = didDrag;
+      suppressClickRef.current = didDrag;\n      if (didDrag) window.setTimeout(() => { suppressClickRef.current = false; }, 0);
       if (didDrag) {
         if (to && to !== from) attemptMove(from, to);
         else setSelectedSquare(from);
