@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { type Color, type PieceSymbol, type Square } from "chess.js";
 import { createChess } from "@/lib/chess/game";
@@ -407,6 +407,10 @@ function ChessBoardView({
                 {piece && (
                   <div
                     draggable={false}
+                    style={lastMove?.to === sq ? ({
+                      "--piece-from-x": `${(displayFiles.indexOf(lastMove.from[0] as (typeof FILES)[number]) - fIdx) * 111.111}%`,
+                      "--piece-from-y": `${(displayRanks.indexOf(lastMove.from[1] as (typeof RANKS)[number]) - rIdx) * 111.111}%`,
+                    } as CSSProperties) : undefined}
                     className={`relative z-10 h-[90%] w-[90%] cursor-grab active:cursor-grabbing drop-shadow-sm ${lastMove?.to === sq ? "animate-piece-arrive" : ""} ${isPremoveFrom ? "opacity-45" : ""}`}
                   >
                     <ChessPiece type={piece.type} color={piece.color} />
