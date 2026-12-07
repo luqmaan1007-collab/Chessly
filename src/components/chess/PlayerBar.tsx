@@ -11,6 +11,9 @@ export interface PlayerDisplayInfo {
   avatarUrl?: string | null;
   badge?: string;
   eloDelta?: number | null;
+  gmBadgeEnabled?: boolean;
+  isAdmin?: boolean;
+  isOwner?: boolean;
 }
 
 interface PlayerBarProps {
@@ -42,7 +45,7 @@ export function PlayerBar({
     .toUpperCase();
 
   const isLowTime = isTimed && timeMs < 20_000;
-  const isGrandmaster = player.elo >= 2500;
+  const isGrandmaster = player.elo >= 2500 && player.gmBadgeEnabled !== false;
 
   return (
     <div className="flex items-center justify-between gap-3 rounded-lg bg-card px-3 py-2 border border-border">
@@ -74,10 +77,10 @@ export function PlayerBar({
               ({player.elo})
             </span>
             {isGrandmaster && (
-              <span className="inline-flex items-center rounded-md border border-amber-400/50 bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-amber-500" title="Grandmaster · 2500+ Elo">
-                GM
-              </span>
+              <span className="inline-flex items-center rounded-md border border-amber-400/50 bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-amber-500" title="Grandmaster · 2500+ Elo">GM</span>
             )}
+            {player.isOwner && <span className="inline-flex items-center rounded-md border border-violet-400/50 bg-violet-400/15 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-violet-600" title="Chessly owner">OWNER</span>}
+            {!player.isOwner && player.isAdmin && <span className="inline-flex items-center rounded-md border border-sky-400/50 bg-sky-400/15 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-sky-600" title="Chessly administrator">ADMIN</span>}
             {player.eloDelta != null && player.eloDelta !== 0 && (
               <span
                 className={`font-mono text-xs font-bold ${
