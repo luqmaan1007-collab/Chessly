@@ -10,7 +10,7 @@ type Lesson = { id:string; group:string; title:string; body:string; task:string;
 type Puzzle = { id:string; fen:string; moves:string; rating:number; themes:string[] };
 const LESSONS = lessonData as Lesson[];
 const PUZZLES = puzzleData as Puzzle[];
-const LESSON_KEY = "chessly_study_lessons_v2";
+const LESSON_KEY = "chessly_study_lessons_v3";
 const PUZZLE_KEY = "chessly_study_puzzles_v2";
 const GLYPHS: Record<string,string> = {
   wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",
