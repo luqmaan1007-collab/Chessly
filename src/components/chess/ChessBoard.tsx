@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { type Color, type PieceSymbol, type Square } from "chess.js";
 import { createChess } from "@/lib/chess/game";
 import { ChessPiece } from "./ChessPieces";
+import { ArrowUpRight } from "lucide-react";
 import { KOTH_CENTER_SQUARES } from "@/lib/chess/modes";
 
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"] as const;
@@ -62,6 +63,7 @@ function ChessBoardView({
     color: Color;
   } | null>(null);
   const [arrows, setArrows] = useState<ArrowAnnotation[]>([]);
+  const [annotationMode, setAnnotationMode] = useState(false);
   const [squareAnnotations, setSquareAnnotations] = useState<SquareAnnotation[]>([]);
   const boardRef = useRef<HTMLDivElement>(null);
   const gestureRef = useRef<AnnotationGesture | null>(null);
@@ -164,53 +166,37 @@ function ChessBoardView({
   };
 
   const handleBoardPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const isPrimaryPointer = event.button === 0;
-    if (isPrimaryPointer) {
-      clearAnnotations();
-      if (!interactive) return;
+    const isMousePrimary = event.pointerType === "mouse" && event.button === 0;
+    const isTouch = event.pointerType === "touch";
+    const isRightClick = event.pointerType === "mouse" && event.button === 2;
+
+    if (isMousePrimary || isTouch) {
       const from = squareAtPoint(event.clientX, event.clientY);
-      if (!from) return;
+      if (annotationMode) {
+        if (!from) return;
+        gestureRef.current = { pointerId: event.pointerId, pointerType: event.pointerType, from, color: "green", startX: event.clientX, startY: event.clientY, active: true };
+        try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable */ }
+        event.preventDefault();
+        return;
+      }
+      clearAnnotations();
+      if (!interactive || !from) return;
       const piece = chess.get(from);
-      const canPickUp = Boolean(piece && (
-        (piece.color === chess.turn() && (!playerColor || piece.color === playerColor)) ||
-        (premoveEnabled && piece.color === playerColor)
-      ));
+      const canPickUp = Boolean(piece && ((piece.color === chess.turn() && (!playerColor || piece.color === playerColor)) || (premoveEnabled && piece.color === playerColor)));
       if (canPickUp) {
         touchDragRef.current = from;
         dragStartPointRef.current = { x: event.clientX, y: event.clientY };
-        const squareElement = event.target instanceof Element ? event.target.closest("button") : null;
-        try { squareElement?.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable */ }
+        try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable */ }
       }
       return;
     }
-
-    const isRightClick = event.pointerType === "mouse" && event.button === 2;
-    const isTouch = event.pointerType === "touch";
-    if (!isRightClick && !isTouch) return;
+    if (!isRightClick) return;
     const from = squareAtPoint(event.clientX, event.clientY);
     if (!from) return;
-    if (isRightClick) event.preventDefault();
-    gestureRef.current = {
-      pointerId: event.pointerId,
-      pointerType: event.pointerType,
-      from,
-      color: annotationColorFromEvent(event),
-      startX: event.clientX,
-      startY: event.clientY,
-      active: isRightClick,
-    };
+    event.preventDefault();
+    gestureRef.current = { pointerId: event.pointerId, pointerType: event.pointerType, from, color: "green", startX: event.clientX, startY: event.clientY, active: true };
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable */ }
-    if (isTouch) {
-      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = setTimeout(() => {
-        if (gestureRef.current?.pointerId === event.pointerId) {
-          gestureRef.current.active = true;
-          suppressClickRef.current = true;
-        }
-      }, 360);
-    }
   };
-
   const handleBoardPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (touchDragRef.current) {
       const start = dragStartPointRef.current;
@@ -437,6 +423,13 @@ function ChessBoardView({
         )}
       </div>
 
+      <div className="absolute right-2 top-2 z-40">
+        <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setAnnotationMode((current) => !current); setSelectedSquare(null); }}
+          className={"inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-black shadow-lg backdrop-blur " + (annotationMode ? "border-emerald-400 bg-emerald-600 text-white" : "border-white/30 bg-black/70 text-white")}
+          aria-pressed={annotationMode} title={annotationMode ? "Turn arrow drawing off" : "Draw arrows"}>
+          <ArrowUpRight className="h-4 w-4" /> {annotationMode ? "Draw arrows: ON" : "Draw arrows"}
+        </button>
+      </div>
       <svg className="pointer-events-none absolute inset-0 z-30 h-full w-full" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
         {arrows.map((arrow, index) => {
           const start = squareCenter(arrow.from);
