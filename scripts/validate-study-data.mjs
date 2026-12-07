@@ -8,10 +8,15 @@ const puzzles = JSON.parse(readFileSync(new URL("chessly-puzzles.json", root), "
 
 assert.equal(lessons.length, 164, "Expected exactly 164 lessons");
 assert.equal(new Set(lessons.map((item) => item.id)).size, 164, "Lesson IDs must be unique");
-assert.equal(new Set(lessons.map((item) => item.title)).size, 164, "Lesson titles must be unique");
+assert.equal(new Set(lessons.map((item) => item.title)).size, 164, "Lesson topics must be unique");
+for (const field of ["body", "task", "example"]) {
+  assert.equal(new Set(lessons.map((item) => item[field])).size, 164, `Lesson ${field} content must be unique`);
+}
+assert.ok(lessons.every((item) => !/(understand the idea|recognize the pattern|calculate the continuation|practical decision)$/i.test(item.title)), "Lessons must not be four repeated stages of the same topic");
 assert.equal(puzzles.length, 164, "Expected exactly 164 puzzles");
 assert.equal(new Set(puzzles.map((item) => item.id)).size, 164, "Puzzle IDs must be unique");
 assert.equal(new Set(puzzles.map((item) => item.fen)).size, 164, "Puzzle positions must be unique");
+assert.equal(new Set(puzzles.map((item) => item.moves)).size, 164, "Puzzle solutions must be unique");
 
 function playUci(chess, uci) {
   if (!uci || uci.length < 4) return null;
@@ -35,4 +40,4 @@ for (const puzzle of puzzles) {
   }
 }
 
-console.log("Chessly study data verified: 164 unique lessons and 164 unique legal puzzles.");
+console.log("Chessly study data verified: 164 distinct lessons and 164 unique legal puzzle positions and solutions.");
