@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Chess } from "chess.js";
+import { toast } from "sonner";
+import { useAuth } from "@/hooks/useAuth";
 import { BookOpen, CheckCircle2, GraduationCap, Lightbulb, Puzzle, RotateCcw, Trophy, ChevronRight, RefreshCw } from "lucide-react";
 import lessonData from "@/data/chessly-lessons.json";
 import puzzleData from "@/data/chessly-puzzles.json";
@@ -43,6 +45,7 @@ function labelThemes(themes:string[]) {
 }
 
 export function StudyLibrary() {
+  const { profile, awardStudyXp } = useAuth();
   const [tab,setTab] = useState<"lessons"|"puzzles">("lessons");
   const [completedLessons,setCompletedLessons] = useState<string[]>([]);
   const [solvedPuzzles,setSolvedPuzzles] = useState<string[]>([]);
@@ -83,6 +86,7 @@ export function StudyLibrary() {
 
   const markSolved = () => {
     const id=activePuzzle.id;
+    if (!solvedPuzzles.includes(id) && awardStudyXp(`puzzle:${id}`, 10)) toast.success("+10 XP · Puzzle solved");
     setSolvedPuzzles(old=>{
       const next=[...new Set([...old,id])];
       try{localStorage.setItem(PUZZLE_KEY,JSON.stringify(next));}catch{/* ignore */}
@@ -139,6 +143,8 @@ export function StudyLibrary() {
   const legalTargets=selected&&game?game.moves({square:selected as never,verbose:true}).map(m=>m.to):[];
 
   const completeLesson=(id:string)=>{
+    if (completedLessons.includes(id)) return;
+    if (awardStudyXp(`lesson:${id}`, 25)) toast.success("+25 XP · Lesson completed");
     setCompletedLessons(old=>{
       const next=[...new Set([...old,id])];
       try{localStorage.setItem(LESSON_KEY,JSON.stringify(next));}catch{/* ignore */}
@@ -149,7 +155,7 @@ export function StudyLibrary() {
   return <div className="space-y-5">
     <section className="rounded-2xl border border-border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><p className="text-xs font-black uppercase tracking-widest text-primary">Chessly academy</p><h2 className="text-2xl font-black">Lessons & Puzzles</h2><p className="text-sm text-muted-foreground">Distinct lessons and real playable chess positions, bundled for offline use.</p></div>
+        <div><p className="text-xs font-black uppercase tracking-widest text-primary">Chessly academy</p><h2 className="text-2xl font-black">Lessons & Puzzles</h2><p className="text-sm text-muted-foreground">Individual topics and playable positions, bundled for offline use.</p><p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-primary/10 px-2.5 py-1 text-sm font-black text-primary"><Zap className="h-4 w-4"/> {profile.xp} XP</p></div>
         <Trophy className="h-8 w-8 text-primary"/>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3">
