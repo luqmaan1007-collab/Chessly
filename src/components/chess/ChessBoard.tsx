@@ -145,7 +145,11 @@ function ChessBoardView({
   const finishAnnotation = (to: Square | null) => {
     const gesture = gestureRef.current;
     if (!gesture?.active) return;
-    // The following synthetic click would otherwise clear the arrow we just drew.\n    if (gesture.pointerType !== "right-mouse") {\n      suppressClickRef.current = true;\n      window.setTimeout(() => { suppressClickRef.current = false; }, 0);\n    }
+    // Ignore the synthetic click after a primary-pointer arrow gesture.
+    if (gesture.pointerType !== "right-mouse") {
+      suppressClickRef.current = true;
+      window.setTimeout(() => { suppressClickRef.current = false; }, 0);
+    }
     if (to) {
       if (to === gesture.from) {
         setSquareAnnotations((current) => {
@@ -167,11 +171,10 @@ function ChessBoardView({
   };
 
   const handleBoardPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const isMousePrimary = event.pointerType === "mouse" && event.button === 0;
-    const isTouch = event.pointerType === "touch";
-    const isRightClick = event.pointerType === "mouse" && event.button === 2;
+    const isPrimaryPress = event.button === 0;
+    const isRightClick = event.button === 2;
 
-    if (isMousePrimary || isTouch) {
+    if (isPrimaryPress) {
       const from = squareAtPoint(event.clientX, event.clientY);
       if (annotationMode) {
         if (!from) return;
@@ -180,17 +183,23 @@ function ChessBoardView({
         event.preventDefault();
         return;
       }
+
       clearAnnotations();
       if (!interactive || !from) return;
       const piece = chess.get(from);
       const canPickUp = Boolean(piece && ((piece.color === chess.turn() && (!playerColor || piece.color === playerColor)) || (premoveEnabled && piece.color === playerColor)));
-      if (canPickUp) {
+      if (canPickUp && piece) {
         touchDragRef.current = from;
         dragStartPointRef.current = { x: event.clientX, y: event.clientY };
+        setSelectedSquare(from);
+        const rect = boardRef.current?.getBoundingClientRect();
+        setDragPreview({ from, x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0), type: piece.type, color: piece.color });
         try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable */ }
+        event.preventDefault();
       }
       return;
     }
+
     if (!isRightClick) return;
     const from = squareAtPoint(event.clientX, event.clientY);
     if (!from) return;
@@ -198,15 +207,19 @@ function ChessBoardView({
     gestureRef.current = { pointerId: event.pointerId, pointerType: "right-mouse", from, color: "green", startX: event.clientX, startY: event.clientY, active: true };
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable */ }
   };
+
   const handleBoardPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (touchDragRef.current) {
       const start = dragStartPointRef.current;
       if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) {
         setSelectedSquare(touchDragRef.current);
+        const rect = boardRef.current?.getBoundingClientRect();
+        if (rect) setDragPreview(current => current ? { ...current, x: event.clientX - rect.left, y: event.clientY - rect.top } : current);
         event.preventDefault();
       }
       return;
     }
+
     const gesture = gestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
     if (gesture.pointerType === "touch" && !gesture.active) {
@@ -229,13 +242,16 @@ function ChessBoardView({
       const to = squareAtPoint(event.clientX, event.clientY);
       touchDragRef.current = null;
       dragStartPointRef.current = null;
-      suppressClickRef.current = didDrag;\n      if (didDrag) window.setTimeout(() => { suppressClickRef.current = false; }, 0);
+      setDragPreview(null);
+      suppressClickRef.current = didDrag;
+      if (didDrag) window.setTimeout(() => { suppressClickRef.current = false; }, 0);
       if (didDrag) {
         if (to && to !== from) attemptMove(from, to);
         else setSelectedSquare(from);
       }
       return;
     }
+
     const gesture = gestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
     if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
@@ -335,6 +351,7 @@ function ChessBoardView({
         gestureRef.current = null;
         touchDragRef.current = null;
         dragStartPointRef.current = null;
+        setDragPreview(null);
       }}
       onContextMenu={(event) => event.preventDefault()}
     >
@@ -406,7 +423,7 @@ function ChessBoardView({
                       "--piece-from-x": `${(displayFiles.indexOf(lastMove.from[0] as (typeof FILES)[number]) - fIdx) * 111.111}%`,
                       "--piece-from-y": `${(displayRanks.indexOf(lastMove.from[1] as (typeof RANKS)[number]) - rIdx) * 111.111}%`,
                     } as unknown as CSSProperties) : undefined}
-                    className={`relative z-10 h-[90%] w-[90%] cursor-grab active:cursor-grabbing drop-shadow-sm ${lastMove?.to === sq ? "animate-piece-arrive" : ""} ${isPremoveFrom ? "opacity-45" : ""} ${dragPreview?.from === sq ? "opacity-30" : ""}`}
+                    className={`relative z-10 h-[90%] w-[90%] cursor-grab active:cursor-grabbing drop-shadow-sm ${lastMove?.to === sq ? "animate-piece-arrive" : ""} ${isPremoveFrom ? "opacity-45" : ""} ${dragPreview?.from === sq ? "opacity-30" : ""} ${dragPreview?.from === sq ? "opacity-30" : ""}`}
                   >
                     <ChessPiece type={piece.type} color={piece.color} />
                   </div>
