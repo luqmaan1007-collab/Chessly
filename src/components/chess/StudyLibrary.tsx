@@ -184,7 +184,7 @@ export function StudyLibrary() {
           {boardRows.flatMap((rank,row)=>boardFiles.map((file,col)=>{
             const square=file+rank;
             const piece=game.get(square as never);
-            const isLight=((file.charCodeAt(0)-97)+rank)%2===1;
+            const isLight=((file.charCodeAt(0)-97)+rank)%2===0;
             const isSelected=selected===square;
             const isTarget=legalTargets.includes(square);
             return <button key={square} onClick={()=>onSquareClick(square)} aria-label={square} className={`relative flex aspect-square items-center justify-center text-[clamp(22px,6.7vw,42px)] leading-none ${isLight?"bg-[#e9dfc9]":"bg-[#769656]"} ${isSelected?"ring-4 ring-inset ring-yellow-400":""}`}>
