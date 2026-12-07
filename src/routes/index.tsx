@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { type PieceSymbol, type Square } from "chess.js";
 import { createChess } from "@/lib/chess/game";
@@ -151,14 +151,18 @@ function ChesslyHome() {
     if (!onboardingAvatar && profile.avatar_url) setOnboardingAvatar(profile.avatar_url);
   }, [profile.avatar_url]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (authLoading) {
+      setOnboardingDone(null);
+      return;
+    }
     if (!user && !isGuest) {
       setOnboardingDone(false);
       return;
     }
     const key = user ? `chessly-onboarding-done:${user.uid}` : "chessly-onboarding-done:guest";
     setOnboardingDone(window.localStorage.getItem(key) === "1");
-  }, [user?.uid, isGuest]);
+  }, [authLoading, user?.uid, isGuest]);
 
   const chess = useMemo(() => createChess(fen, isChess960), [fen, isChess960]);
   const isGameOver = chess.isGameOver() || endReason !== null;
