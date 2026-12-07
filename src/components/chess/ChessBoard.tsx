@@ -65,6 +65,7 @@ function ChessBoardView({
   const [arrows, setArrows] = useState<ArrowAnnotation[]>([]);
   const [annotationMode, setAnnotationMode] = useState(false);
   const [squareAnnotations, setSquareAnnotations] = useState<SquareAnnotation[]>([]);
+  const [dragPreview, setDragPreview] = useState<{ from: Square; x: number; y: number; type: PieceSymbol; color: Color } | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
   const gestureRef = useRef<AnnotationGesture | null>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -144,7 +145,7 @@ function ChessBoardView({
   const finishAnnotation = (to: Square | null) => {
     const gesture = gestureRef.current;
     if (!gesture?.active) return;
-    suppressClickRef.current = gesture.pointerType === "touch";
+    // The following synthetic click would otherwise clear the arrow we just drew.\n    suppressClickRef.current = true;
     if (to) {
       if (to === gesture.from) {
         setSquareAnnotations((current) => {
@@ -405,7 +406,7 @@ function ChessBoardView({
                       "--piece-from-x": `${(displayFiles.indexOf(lastMove.from[0] as (typeof FILES)[number]) - fIdx) * 111.111}%`,
                       "--piece-from-y": `${(displayRanks.indexOf(lastMove.from[1] as (typeof RANKS)[number]) - rIdx) * 111.111}%`,
                     } as unknown as CSSProperties) : undefined}
-                    className={`relative z-10 h-[90%] w-[90%] cursor-grab active:cursor-grabbing drop-shadow-sm ${lastMove?.to === sq ? "animate-piece-arrive" : ""} ${isPremoveFrom ? "opacity-45" : ""}`}
+                    className={`relative z-10 h-[90%] w-[90%] cursor-grab active:cursor-grabbing drop-shadow-sm ${lastMove?.to === sq ? "animate-piece-arrive" : ""} ${isPremoveFrom ? "opacity-45" : ""} ${dragPreview?.from === sq ? "opacity-30" : ""}`}
                   >
                     <ChessPiece type={piece.type} color={piece.color} />
                   </div>
@@ -423,7 +424,7 @@ function ChessBoardView({
         )}
       </div>
 
-      <div className="absolute right-2 top-2 z-40">
+      {dragPreview && <div className="pointer-events-none absolute z-50 h-[12.5%] w-[12.5%] -translate-x-1/2 -translate-y-1/2 drop-shadow-2xl" style={{ left: dragPreview.x, top: dragPreview.y }}><ChessPiece type={dragPreview.type} color={dragPreview.color}/></div>}\n\n      <div className="absolute right-2 top-2 z-40">
         <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setAnnotationMode((current) => !current); setSelectedSquare(null); }}
           className={"inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-black shadow-lg backdrop-blur " + (annotationMode ? "border-emerald-400 bg-emerald-600 text-white" : "border-white/30 bg-black/70 text-white")}
           aria-pressed={annotationMode} title={annotationMode ? "Turn arrow drawing off" : "Draw arrows"}>
