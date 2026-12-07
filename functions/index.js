@@ -93,43 +93,47 @@ exports.manageChesslyUser = onCall(async (request) => {
 
 exports.deleteChesslyTournament = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-  const tournamentId = typeof request.data?.tournamentId === "string" ? request.data.tournamentId : "";
+  const tournamentId = typeof request.data?.tournamentId === "string" ? request.data.tournamentId.trim() : "";
   if (!tournamentId) throw new HttpsError("invalid-argument", "Tournament ID is required.");
 
   const tournamentRef = db.collection("tournaments").doc(tournamentId);
   try {
     const snap = await tournamentRef.get();
     if (!snap.exists) throw new HttpsError("not-found", "Tournament not found.");
+
     const tournament = snap.data() || {};
     const claims = request.auth.token || {};
     const isOwner = claims.owner === true || claims.role === "owner";
-    if (tournament.hostId !== request.auth.uid && !isOwner) {
-      throw new HttpsError("permission-denied", "Only the tournament host or Chessly owner can delete it.");
+    const isAdmin = isOwner || claims.admin === true || claims.moderator === true || claims.role === "admin";
+    const isHost = tournament.hostId === request.auth.uid;
+    if (!isHost && !isAdmin) {
+      throw new HttpsError("permission-denied", "Only the host, a Chessly administrator, or the owner can delete this tournament.");
     }
 
-    // Delete known child collections explicitly. This avoids relying on recursiveDelete
-    // support in the deployed Admin SDK and keeps each batch below Firestore's limit.
-    const [players, linkedGames] = await Promise.all([
-      tournamentRef.collection("players").get(),
-      db.collection("multiplayer_games").where("tournament_id", "==", tournamentId).get(),
-    ]);
-    const refs = [...players.docs.map(item => item.ref), ...linkedGames.docs.map(item => item.ref)];
-    for (let offset = 0; offset < refs.length; offset += 400) {
+    // Remove linked match documents, then recursively delete the tournament
+    // and every nested collection so no orphaned player or child records remain.
+    const linkedGames = await db.collection("multiplayer_games")
+      .where("tournament_id", "==", tournamentId)
+      .get();
+    for (let offset = 0; offset < linkedGames.docs.length; offset += 400) {
       const batch = db.batch();
-      for (const ref of refs.slice(offset, offset + 400)) batch.delete(ref);
+      for (const game of linkedGames.docs.slice(offset, offset + 400)) batch.delete(game.ref);
       await batch.commit();
     }
-    await tournamentRef.delete();
+
+    await db.recursiveDelete(tournamentRef);
     return { success: true };
   } catch (error) {
     if (error instanceof HttpsError) throw error;
     console.error("deleteChesslyTournament failed", {
       tournamentId,
       uid: request.auth.uid,
-      message: error && error.message,
       code: error && error.code,
+      message: error && error.message,
+      stack: error && error.stack,
     });
-    throw new HttpsError("internal", "Tournament deletion failed on the server. Please retry or check the Firebase Functions logs.");
+    const detail = error && error.message ? String(error.message).slice(0, 180) : "unknown Firestore error";
+    throw new HttpsError("internal", `Tournament deletion failed: ${detail}`);
   }
 });
 
