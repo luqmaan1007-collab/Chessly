@@ -27,7 +27,7 @@ import { compressProfileImage } from "@/lib/profile-image";
 import { watchRewardedHintAd } from "@/lib/ads/rewarded-hints";
 
 export const Route = createFileRoute("/")({ component: ChesslyHome });
-type Screen = "dashboard" | "profile" | "playhub" | "bots" | "multiplayer" | "leaderboard" | "coaches" | "lessons" | "game";
+type Screen = "dashboard" | "profile" | "playhub" | "bots" | "multiplayer" | "leaderboard" | "coaches" | "lessons" | "admin" | "game";
 type MoveRecord = { fenBefore: string; fenAfter: string; san: string; color: "w" | "b"; from: string; to: string };
 type ReviewRecord = MoveRecord & { grade: string; summary: string };
 type Opponent = { name: string; elo: number; country: string; depth: number; aggression: number; positionalWeight: number; blunderRate: number };
@@ -55,7 +55,7 @@ function playMoveSound(capture = false) { playLocalTone(capture ? 520 : 390); }
 function playGameEndSound() { playLocalTone(620, 0.12); }
 
 function ChesslyHome() {
-  const { user, isGuest, profile, loading: authLoading, signIn, signUp, recordGameResult, continueAsGuest, updateProfile, signOut, emailLinkPending, completeEmailSignIn } = useAuth();
+  const { user, isAdmin, isOwner, isGuest, profile, loading: authLoading, signIn, signUp, recordGameResult, continueAsGuest, updateProfile, signOut, emailLinkPending, completeEmailSignIn } = useAuth();
   const [authMode, setAuthMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState(profile.display_name === "Guest Player" ? "" : profile.display_name);
@@ -482,6 +482,16 @@ function ChesslyHome() {
 
         <section className="chessly-panel rounded-2xl border border-border bg-card p-4"><div className="flex items-center justify-between"><h2 className="text-xl font-black">Your circle</h2><span className="text-xs text-muted-foreground">0 online</span></div><p className="mt-3 text-sm text-muted-foreground">Your chess community will appear here.</p><button onClick={()=>nav("multiplayer")} className="mt-3 w-full rounded-xl border border-border py-3 font-bold">Offline bot games</button></section>
         <div className="grid grid-cols-2 gap-3"><button onClick={()=>nav("leaderboard")} className="rounded-xl border border-border bg-card p-4 text-left font-bold"><Trophy className="mb-2 text-primary"/>Leaderboard</button><button onClick={()=>nav("playhub")} className="rounded-xl bg-gradient-to-r from-lime-600 to-green-500 p-4 text-left font-black text-white">Play chess →</button></div>
+        {isAdmin && <button onClick={()=>nav("admin")} className="flex w-full items-center gap-3 rounded-xl border border-primary/40 bg-primary/10 p-4 text-left font-bold"><ShieldCheck className="text-primary"/> <span className="flex-1">Admin panel</span><span className="rounded-full bg-primary px-2 py-1 text-[10px] font-black text-primary-foreground">{isOwner?"OWNER":"ADMIN"}</span></button>}
+      </div>}
+
+      {screen === "admin" && <div className="space-y-5">
+        <button onClick={()=>nav("dashboard")} className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground"><ArrowLeft size={18}/> Dashboard</button>
+        <section className="rounded-2xl border border-primary/40 bg-card p-5">
+          <div className="flex items-center gap-3"><ShieldCheck className="h-8 w-8 text-primary"/><div><p className="text-xs font-bold uppercase tracking-widest text-primary">Restricted access</p><h1 className="text-2xl font-black">Chessly Admin</h1></div></div>
+          <div className="mt-5 rounded-xl bg-secondary/70 p-4"><p className="text-xs text-muted-foreground">Signed-in account</p><p className="mt-1 break-all font-bold">{user?.email || "No email available"}</p><p className="mt-3 text-xs text-muted-foreground">Verified Firebase role</p><p className="mt-1 text-lg font-black">{isOwner ? "Owner" : "Administrator"}</p><p className="mt-2 text-xs text-muted-foreground">Firebase custom claims were refreshed when your account loaded.</p></div>
+          <p className="mt-4 text-sm text-muted-foreground">Your admin access is recognized by this app. Report review, moderation actions and account enforcement still require secured server-side handlers and matching Firestore security rules; this screen does not perform those actions yet.</p>
+        </section>
       </div>}
 
       {screen === "profile" && <div className="space-y-6">
