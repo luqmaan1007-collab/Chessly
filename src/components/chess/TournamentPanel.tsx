@@ -178,44 +178,58 @@ export function TournamentPanel({ userId, profile, signedIn, onEnterRoom, onWatc
     if (!signedIn || !match.playerB || (userId !== match.playerA && userId !== match.playerB)) return;
     setBusy(true);
     try {
-      const roomCode = match.roomCode ?? ("T" + t.id.replace(/[^a-z0-9]/gi,"").slice(0,4) + match.id.replace(/[^a-z0-9]/gi,"").slice(0,8)).toUpperCase();
-      const existing = await getDocs(query(collection(db,"multiplayer_games"),where("room_code","==",roomCode)));
-      if (existing.empty) {
-        const modeCfg = GAME_MODES.find(m => m.id === t.mode) ?? GAME_MODES[1]!;
-        const preset = modeCfg.presets.find(p => p.id === t.timeControl) ?? modeCfg.presets[0]!;
-        const fen = getInitialFenForMode(t.mode);
-        const elo = profile[modeCfg.eloCategory];
-        const ref = await addDoc(collection(db,"multiplayer_games"), {
-          room_code: roomCode, tournament_id: t.id, tournament_match_id: match.id, mode: t.mode, time_control: preset.id, status: "waiting",
-          white_player_id: userId, white_name: profile.display_name, white_elo: elo, white_country: profile.country,
-          black_player_id: null, black_name: "", black_elo: 100, black_country: "",
-          initial_fen: fen, current_fen: fen, moves: [], white_time_ms: preset.baseMs, black_time_ms: preset.baseMs,
-          white_checks: 0, black_checks: 0, hints_disabled: Boolean(t.hintsDisabled), winner: null, result_reason: null,
-          created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-        });
-        const game = { id:ref.id, room_code:roomCode, tournament_id:t.id, tournament_match_id:match.id, mode:t.mode, time_control:preset.id, status:"waiting", white_player_id:userId, white_name:profile.display_name, white_elo:elo, white_country:profile.country, black_player_id:null, black_name:"", black_elo:100, black_country:"", initial_fen:fen, current_fen:fen, moves:[], white_time_ms:preset.baseMs, black_time_ms:preset.baseMs, white_checks:0, black_checks:0, winner:null, result_reason:null } as MultiplayerGameRow;
-        onEnterRoom(game,"w");
-      } else {
-        const snap = existing.docs[0]!;
-        const data = snap.data() as MultiplayerGameRow;
-        if (data.white_player_id === userId) onEnterRoom({ ...data,id:snap.id },"w");
-        else {
-          const joined = await runTransaction(db,async transaction=>{
-            const ref=doc(db,"multiplayer_games",snap.id);
-            const fresh=await transaction.get(ref);
-            if(!fresh.exists()) throw new Error("Match room no longer exists.");
-            const current=fresh.data() as MultiplayerGameRow;
-            if(current.status!=="waiting"||current.black_player_id) throw new Error("The match has already started.");
-            const modeCfg=GAME_MODES.find(m=>m.id===current.mode)??GAME_MODES[1]!;
-            const patch={status:"active",black_player_id:userId,black_name:profile.display_name,black_elo:profile[modeCfg.eloCategory],black_country:profile.country,updated_at:new Date().toISOString()};
-            transaction.update(ref,patch);
-            return {...current,...patch,id:snap.id} as MultiplayerGameRow;
-          });
-          onEnterRoom(joined,"b");
+      const roomCode = match.roomCode ?? ("T" + t.id.replace(/[^a-z0-9]/gi, "").slice(0, 4) + match.id.replace(/[^a-z0-9]/gi, "").slice(0, 8)).toUpperCase();
+      const modeCfg = GAME_MODES.find(m => m.id === t.mode) ?? GAME_MODES[1]!;
+      const preset = modeCfg.presets.find(p => p.id === t.timeControl) ?? modeCfg.presets[0]!;
+      const initialFen = getInitialFenForMode(t.mode);
+      const gameRef = doc(db, "multiplayer_games", "tournament-" + match.id);
+      const joined = await runTransaction(db, async transaction => {
+        const fresh = await transaction.get(gameRef);
+        if (!fresh.exists()) {
+          const created = {
+            room_code: roomCode, tournament_id: t.id, tournament_match_id: match.id,
+            mode: t.mode, time_control: preset.id, status: "waiting",
+            white_player_id: userId, white_name: profile.display_name,
+            white_elo: profile[modeCfg.eloCategory], white_country: profile.country,
+            black_player_id: null, black_name: "", black_elo: 100, black_country: "",
+            initial_fen: initialFen, current_fen: initialFen, moves: [],
+            white_time_ms: preset.baseMs, black_time_ms: preset.baseMs,
+            white_checks: 0, black_checks: 0, hints_disabled: Boolean(t.hintsDisabled),
+            winner: null, result_reason: null,
+            created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+          };
+          transaction.set(gameRef, created);
+          return { game: { ...created, id: gameRef.id } as MultiplayerGameRow, color: "w" as const };
         }
-      }
-    } catch(e) { toast.error(e instanceof Error?e.message:"Could not open match."); }
-    finally { setBusy(false); }
+
+        const current = fresh.data() as MultiplayerGameRow & { tournament_id?: string; tournament_match_id?: string };
+        if (current.tournament_id !== t.id || current.tournament_match_id !== match.id) {
+          throw new Error("This room belongs to a different tournament pairing.");
+        }
+        if (current.white_player_id === userId) {
+          return { game: { ...current, id: gameRef.id }, color: "w" as const };
+        }
+        if (current.black_player_id === userId) {
+          return { game: { ...current, id: gameRef.id }, color: "b" as const };
+        }
+        if (current.status !== "waiting" || current.black_player_id) {
+          throw new Error("The match has already started or the room is full.");
+        }
+        const patch = {
+          status: "active",
+          black_player_id: userId,
+          black_name: profile.display_name,
+          black_elo: profile[modeCfg.eloCategory],
+          black_country: profile.country,
+          updated_at: new Date().toISOString(),
+        };
+        transaction.update(gameRef, patch);
+        return { game: { ...current, ...patch, id: gameRef.id } as MultiplayerGameRow, color: "b" as const };
+      });
+      onEnterRoom(joined.game, joined.color);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not open tournament match.");
+    } finally { setBusy(false); }
   }
 
   async function watchMatch(t: Tournament, match: Match) {
