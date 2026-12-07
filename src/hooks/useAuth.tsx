@@ -38,7 +38,7 @@ const AUTH_SESSION_KEY = "chessly-auth-session";
 const PENDING_SIGNUP_KEY = "chessly-pending-signup";
 const PROFILE_KEY = (id: string) => `chessly-profile-v2:${id}`;
 const DEFAULT_PROFILE: UserProfile = {
-  id: "offline-player", display_name: "Player", avatar_url: null, country: "SE",
+  id: "offline-player", display_name: "Player", avatar_url: null, country: "SE", bio: "", gm_badge_enabled: true,
   elo_bullet: 100, elo_blitz: 100, elo_rapid: 100, elo_classical: 100, elo_fischer: 100,
   games_played: 0, wins: 0, losses: 0, draws: 0,
 };
