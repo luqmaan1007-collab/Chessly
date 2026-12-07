@@ -3,6 +3,7 @@ import type { User } from "firebase/auth";
 import { App } from "@capacitor/app";
 import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import type { GameModeConfig } from "@/lib/chess/modes";
+import { ensureChesslyOwner } from "@/lib/chess/admin";
 import {
   completeEmailSignIn as finishFirebaseEmailSignIn,
   EMAIL_STORAGE_KEY,
@@ -19,6 +20,8 @@ export interface UserProfile {
   display_name: string;
   avatar_url: string | null;
   country: string;
+  bio: string;
+  gm_badge_enabled: boolean;
   elo_bullet: number;
   elo_blitz: number;
   elo_rapid: number;
@@ -44,6 +47,7 @@ interface AuthContextValue {
   user: User | null;
   isAdmin: boolean;
   isOwner: boolean;
+  isBanned: boolean;
   isGuest: boolean;
   profile: UserProfile;
   loading: boolean;
@@ -54,7 +58,7 @@ interface AuthContextValue {
   completeEmailSignIn: (email: string) => Promise<{ error: string | null }>;
   continueAsGuest: () => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
-  updateProfile: (updates: { display_name?: string; country?: string; avatar_url?: string | null }) => Promise<{ error: string | null }>;
+  updateProfile: (updates: { display_name?: string; country?: string; avatar_url?: string | null; bio?: string; gm_badge_enabled?: boolean }) => Promise<{ error: string | null }>;
   recordGameResult: (params: { eloCategory: GameModeConfig["eloCategory"]; eloDelta: number; result: "win" | "loss" | "draw" }) => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -93,6 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
+  const [isBanned, setIsBanned] = useState(false);
   const [isGuest, setIsGuest] = useState(false);
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
   const [loading, setLoading] = useState(true);
@@ -144,6 +149,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setUser(null);
             setIsAdmin(false);
             setIsOwner(false);
+            setIsBanned(false);
             const guest = localStorage.getItem(GUEST_KEY) === "1";
             setIsGuest(guest);
             setProfile(readProfile(PROFILE_KEY(guest ? "guest" : "offline-player"), guest ? "guest" : "offline-player"));
@@ -153,19 +159,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         setUser(firebaseUser);
         if (firebaseUser) {
-          void firebaseUser.getIdTokenResult(true).then((token) => {
+          void (async () => {
+            let token = await firebaseUser.getIdTokenResult(true);
+            if (firebaseUser.email?.toLowerCase() === "luqmaan1007@hotmail.com" && token.claims["owner"] !== true) {
+              await ensureChesslyOwner();
+              token = await firebaseUser.getIdTokenResult(true);
+            }
             if (disposed) return;
             const claims = token.claims;
             const ownerClaim: unknown = claims["owner"];
             const roleClaim: unknown = claims["role"];
             const adminClaim: unknown = claims["admin"];
             const moderatorClaim: unknown = claims["moderator"];
-            const owner = ownerClaim === true || roleClaim === "owner";
-            setIsOwner(owner);
-            setIsAdmin(owner || adminClaim === true || moderatorClaim === true || roleClaim === "admin");
-          }).catch((error) => {
+            setIsOwner(ownerClaim === true || roleClaim === "owner");
+            setIsAdmin(ownerClaim === true || roleClaim === "owner" || adminClaim === true || moderatorClaim === true || roleClaim === "admin");
+            setIsBanned(claims["banned"] === true);
+          })().catch((error) => {
             console.error("Could not read Chessly admin claims", error);
-            if (!disposed) { setIsAdmin(false); setIsOwner(false); }
+            if (!disposed) { setIsAdmin(false); setIsOwner(false); setIsBanned(false); }
           });
           localStorage.setItem(AUTH_SESSION_KEY, "1");
           localStorage.removeItem(GUEST_KEY);
@@ -328,7 +339,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={{
-      user, isAdmin, isOwner, isGuest, profile, loading, emailLinkPending, signUp, signIn, signInWithGoogle, completeEmailSignIn,
+      user, isAdmin, isOwner, isBanned, isGuest, profile, loading, emailLinkPending, signUp, signIn, signInWithGoogle, completeEmailSignIn,
       continueAsGuest, signOut, updateProfile, recordGameResult, refreshProfile,
     }}>
       {children}
