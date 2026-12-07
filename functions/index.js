@@ -104,6 +104,8 @@ exports.deleteChesslyTournament = onCall(async (request) => {
   if (tournament.hostId !== request.auth.uid && !isOwner) {
     throw new HttpsError("permission-denied", "Only the tournament host or Chessly owner can delete it.");
   }
+  const linkedGames = await db.collection("multiplayer_games").where("tournament_id", "==", tournamentId).get();
+  await Promise.all(linkedGames.docs.map(game => game.ref.delete()));
   await db.recursiveDelete(ref);
   return { success: true };
 });
