@@ -1,3 +1,6 @@
+import { useEffect, useState } from "react";
+import { doc, getDoc } from "firebase/firestore";
+import { db } from "@/integrations/firebase/client";
 import { Clock } from "lucide-react";
 import type { Color, PieceSymbol } from "chess.js";
 import { ChessPiece } from "@/components/chess/ChessPieces";
@@ -14,6 +17,8 @@ export interface PlayerDisplayInfo {
   gmBadgeEnabled?: boolean;
   isAdmin?: boolean;
   isOwner?: boolean;
+  playerId?: string;
+  isGrandmaster?: boolean;
 }
 
 interface PlayerBarProps {
@@ -44,8 +49,27 @@ export function PlayerBar({
     .slice(0, 2)
     .toUpperCase();
 
+  const [publicProfile, setPublicProfile] = useState<Record<string, unknown> | null>(null);
+  useEffect(() => {
+    if (!player.playerId) { setPublicProfile(null); return; }
+    let active = true;
+    void getDoc(doc(db, "profiles", player.playerId)).then(snapshot => {
+      if (active) setPublicProfile(snapshot.exists() ? snapshot.data() : null);
+    }).catch(() => { if (active) setPublicProfile(null); });
+    return () => { active = false; };
+  }, [player.playerId]);
   const isLowTime = isTimed && timeMs < 20_000;
-  const isGrandmaster = player.elo >= 2500 && player.gmBadgeEnabled !== false;
+  const remoteMaxElo = Math.max(
+    Number(publicProfile?.["elo_bullet"] ?? 0),
+    Number(publicProfile?.["elo_blitz"] ?? 0),
+    Number(publicProfile?.["elo_rapid"] ?? 0),
+    Number(publicProfile?.["elo_classical"] ?? 0),
+    Number(publicProfile?.["elo_fischer"] ?? 0),
+  );
+  const isGrandmaster = (player.isGrandmaster ?? (player.elo >= 2500 || remoteMaxElo >= 2500))
+    && player.gmBadgeEnabled !== false && publicProfile?.["gm_badge_enabled"] !== false;
+  const isOwner = player.isOwner === true || publicProfile?.["is_owner"] === true;
+  const isAdmin = player.isAdmin === true || publicProfile?.["is_admin"] === true;
 
   return (
     <div className="flex items-center justify-between gap-3 rounded-lg bg-card px-3 py-2 border border-border">
@@ -79,8 +103,8 @@ export function PlayerBar({
             {isGrandmaster && (
               <span className="inline-flex items-center rounded-md border border-amber-400/50 bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-amber-500" title="Grandmaster · 2500+ Elo">GM</span>
             )}
-            {player.isOwner && <span className="inline-flex items-center rounded-md border border-violet-400/50 bg-violet-400/15 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-violet-600" title="Chessly owner">OWNER</span>}
-            {!player.isOwner && player.isAdmin && <span className="inline-flex items-center rounded-md border border-sky-400/50 bg-sky-400/15 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-sky-600" title="Chessly administrator">ADMIN</span>}
+            {isOwner && <span className="inline-flex items-center rounded-md border border-violet-400/50 bg-violet-400/15 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-violet-600" title="Chessly owner">OWNER</span>}
+            {!isOwner && isAdmin && <span className="inline-flex items-center rounded-md border border-sky-400/50 bg-sky-400/15 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-sky-600" title="Chessly administrator">ADMIN</span>}
             {player.eloDelta != null && player.eloDelta !== 0 && (
               <span
                 className={`font-mono text-xs font-bold ${
