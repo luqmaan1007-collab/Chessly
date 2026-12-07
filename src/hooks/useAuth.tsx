@@ -161,7 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (firebaseUser) {
           void (async () => {
             let token = await firebaseUser.getIdTokenResult(true);
-            if (firebaseUser.email?.toLowerCase() === "luqmaan1007@hotmail.com" && token.claims["owner"] !== true) {
+            if (firebaseUser.email?.toLowerCase() === "luqmaan1007@hotmail.com") {
               await ensureChesslyOwner();
               token = await firebaseUser.getIdTokenResult(true);
             }
