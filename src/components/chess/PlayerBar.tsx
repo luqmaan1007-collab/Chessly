@@ -17,7 +17,7 @@ export interface PlayerDisplayInfo {
   gmBadgeEnabled?: boolean;
   isAdmin?: boolean;
   isOwner?: boolean;
-  playerId?: string;
+  playerId?: string | undefined;
   isGrandmaster?: boolean;
 }
 
