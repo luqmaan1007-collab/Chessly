@@ -145,7 +145,7 @@ function ChessBoardView({
   const finishAnnotation = (to: Square | null) => {
     const gesture = gestureRef.current;
     if (!gesture?.active) return;
-    // The following synthetic click would otherwise clear the arrow we just drew.\n    suppressClickRef.current = true;
+    // The following synthetic click would otherwise clear the arrow we just drew.\n    suppressClickRef.current = gesture.pointerType !== "right-mouse";
     if (to) {
       if (to === gesture.from) {
         setSquareAnnotations((current) => {
@@ -195,7 +195,7 @@ function ChessBoardView({
     const from = squareAtPoint(event.clientX, event.clientY);
     if (!from) return;
     event.preventDefault();
-    gestureRef.current = { pointerId: event.pointerId, pointerType: event.pointerType, from, color: "green", startX: event.clientX, startY: event.clientY, active: true };
+    gestureRef.current = { pointerId: event.pointerId, pointerType: "right-mouse", from, color: "green", startX: event.clientX, startY: event.clientY, active: true };
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable */ }
   };
   const handleBoardPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
