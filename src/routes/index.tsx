@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Chess, type PieceSymbol, type Square } from "chess.js";
 import { doc, onSnapshot, updateDoc } from "firebase/firestore";
@@ -107,7 +107,7 @@ function ChesslyHome() {
     if (!onboardingAvatar && profile.avatar_url) setOnboardingAvatar(profile.avatar_url);
   }, [profile.avatar_url]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!user && !isGuest) {
       setOnboardingDone(false);
       return;
@@ -177,8 +177,7 @@ function ChesslyHome() {
         }
         setWinnerColor(updated.winner === "white" ? "w" : updated.winner === "black" ? "b" : null);
       }
-    }, (error) => toast.error(`Match sync failed: ${error.message}`));
-    return unsubscribe;
+    }, (error) => toast.error(`Match sync failed: ${error.message}`));    return unsubscribe;
   }, [roomGame?.id]);
 
   useEffect(() => {
@@ -357,8 +356,7 @@ function ChesslyHome() {
     if (screen !== "game" || !gameStarted || isGameOver || turn !== playerTurn ||
         (roomGame && roomGame.status !== "active") || hintsRemaining <= 0) {
       toast.info("Hints are available on your turn during an active match.");
-      return;
-    }
+      return;    }
     const result = computeBestMove(fen, { depth: 2, aggression: 1.05, positionalWeight: 1.1, blunderRate: 0 });
     if (!result) { toast.info("No legal hint is available."); return; }
     setHintMove({ from: result.move.from, to: result.move.to });
@@ -537,8 +535,7 @@ function ChesslyHome() {
         <div className="rounded-2xl border border-border bg-card p-4"><div className="flex items-center justify-between"><b>{isGameOver ? (endReason === "timeout" ? `${winnerColor === myColor ? opponent.name : profile.display_name} lost on time` : endReason === "resignation" ? (won ? "Opponent resigned" : "You resigned") : chess.isCheckmate() ? `Checkmate — ${won ? "You win!" : `${opponent.name} wins`}` : "Game drawn") : !gameStarted ? "Waiting for opponent…" : thinking ? `${opponent.name} is thinking…` : turn===myColor ? "Your move" : `${opponent.name}'s move`}</b><span className="text-xs text-muted-foreground">{moveHistory.length} moves</span></div>
           {moveGrade && <div className="mt-3 rounded-xl bg-secondary p-3"><div className={`font-black ${gradeColor}`}>{moveGrade.grade === "Brilliant" ? "✨ " : moveGrade.grade === "Blunder" ? "⚠️ " : ""}{moveGrade.grade}</div><p className="mt-1 text-sm text-muted-foreground">{moveGrade.summary}</p></div>}
           {showReview && <div className="mt-3 rounded-xl border border-border bg-secondary/60 p-3"><div className="mb-2 flex items-center justify-between"><b>Game review</b><span className="text-xs text-muted-foreground">{review?.length ?? 0} / {moveRecords.length} moves</span></div>{reviewLoading && <p className="text-xs text-muted-foreground">Analyzing moves…</p>}{review?.map((item,index)=><div key={index} className="flex items-start gap-3 border-t border-border py-2 first:border-0"><span className="w-10 shrink-0 font-mono text-xs font-bold">{Math.floor(index/2)+1}{item.color==="w"?"…":"."} {item.san}</span><div className="min-w-0"><b className={item.grade==="Brilliant"?"text-cyan-300":item.grade==="Blunder"||item.grade==="Mistake"?"text-red-400":"text-emerald-300"}>{item.grade}</b><p className="text-xs text-muted-foreground">{item.summary}</p></div></div>)}</div>}
-          <div className="mt-3 flex flex-wrap gap-2"><button onClick={()=>startNewGame(opponent)} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground"><RotateCcw className="mr-1 inline h-4 w-4"/> New game</button><button onClick={()=>startNewGame(opponent)} className="rounded-xl border border-border px-4 py-2 font-bold">Restart game</button></div>
-          <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">{moveHistory.length ? moveHistory.map((m,i)=><span key={i}><b className="text-foreground">{Math.floor(i/2)+1}{i%2?".":"…"}</b> {m}</span>) : "Move history will appear here."}</div>
+          <div className="mt-3 flex flex-wrap gap-2"><button onClick={()=>startNewGame(opponent)} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground"><RotateCcw className="mr-1 inline h-4 w-4"/> New game</button><button onClick={()=>startNewGame(opponent)} className="rounded-xl border border-border px-4 py-2 font-bold">Restart game</button></div>          <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">{moveHistory.length ? moveHistory.map((m,i)=><span key={i}><b className="text-foreground">{Math.floor(i/2)+1}{i%2?".":"…"}</b> {m}</span>) : "Move history will appear here."}</div>
         </div>
       </div>}
     </main>
