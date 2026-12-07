@@ -156,9 +156,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           void firebaseUser.getIdTokenResult(true).then((token) => {
             if (disposed) return;
             const claims = token.claims;
-            const owner = claims.owner === true || claims.role === "owner";
+            const owner = claims["owner"] === true || claims["role"] === "owner";
             setIsOwner(owner);
-            setIsAdmin(owner || claims.admin === true || claims.moderator === true || claims.role === "admin");
+            setIsAdmin(owner || claims["admin"] === true || claims["moderator"] === true || claims["role"] === "admin");
           }).catch((error) => {
             console.error("Could not read Chessly admin claims", error);
             if (!disposed) { setIsAdmin(false); setIsOwner(false); }
