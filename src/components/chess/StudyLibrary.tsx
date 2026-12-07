@@ -63,7 +63,7 @@ const PUZZLE_PROMPTS = [
 
 type StudyItem = { id: string; title: string; group: string; stage: string; body: string; prompt: string; answer: string; choices: string[]; explanation: string };
 
-const LESSONS: StudyItem[] = TOPICS.flatMap((topic, topicIndex) => STAGES.map((stage, stageIndex) => ({
+const LESSONS: StudyItem[] = TOPICS.slice(0, 41).flatMap((topic, topicIndex) => STAGES.map((stage, stageIndex) => ({
   id: `lesson-${topicIndex * 4 + stageIndex + 1}`,
   title: `${topic.title}: ${stage.label}`,
   group: topic.group,
@@ -75,7 +75,7 @@ const LESSONS: StudyItem[] = TOPICS.flatMap((topic, topicIndex) => STAGES.map((s
   explanation: topic.why,
 })));
 
-const PUZZLES: StudyItem[] = TOPICS.flatMap((topic, topicIndex) => STAGES.map((stage, stageIndex) => ({
+const PUZZLES: StudyItem[] = TOPICS.slice(0, 41).flatMap((topic, topicIndex) => STAGES.map((stage, stageIndex) => ({
   id: `puzzle-${topicIndex * 4 + stageIndex + 1}`,
   title: `${topic.title} challenge ${stageIndex + 1}`,
   group: topic.group,
