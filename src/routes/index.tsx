@@ -65,7 +65,7 @@ function ChesslyHome() {
   const [onboardingAvatar, setOnboardingAvatar] = useState(profile.avatar_url ?? "");
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [country, setCountry] = useState("SE");
-  const [onboardingDone, setOnboardingDone] = useState(false);
+  const [onboardingDone, setOnboardingDone] = useState<boolean | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [screen, setScreen] = useState<Screen>("dashboard");
   const [accountOpen, setAccountOpen] = useState(false);
@@ -461,7 +461,7 @@ function ChesslyHome() {
   const nav = (next: Screen) => { setScreen(next); setMobileNav(false); };
   const modeLabel = (modeId: GameModeId) => GAME_MODES.find((mode) => mode.id === modeId)?.shortName ?? modeId;
 
-  if (authLoading) return <div className="grid min-h-screen place-items-center bg-background text-foreground"><div className="animate-pulse text-lg font-bold">Loading Chessly…</div></div>;
+  if (authLoading || onboardingDone === null) return <div className="grid min-h-screen place-items-center bg-background text-foreground"><div className="animate-pulse text-lg font-bold">Loading Chessly…</div></div>;
   if (!user && !isGuest) return <div className="grid min-h-screen place-items-center bg-background px-4 text-foreground"><div className="w-full max-w-md rounded-3xl border border-border bg-card p-7 text-center shadow-2xl">
     <div className="mb-6 flex items-center justify-center gap-3"><div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary text-2xl text-primary-foreground">♞</div><div className="text-left"><h1 className="font-display text-2xl font-black">Chessly</h1><p className="text-xs text-muted-foreground">Play · Learn · Improve</p></div></div>
     <h2 className="text-2xl font-bold">Welcome to Chessly</h2>
@@ -520,7 +520,8 @@ function ChesslyHome() {
     </header>
 
     <main className="mx-auto max-w-6xl px-4 py-5">
-      {screen === "dashboard" && <div className="space-y-7">\n        <SafetyCenter user={user} showAdminQueue/>
+      {screen === "dashboard" && <div className="space-y-7">
+        <SafetyCenter user={user} showAdminQueue/>
         <section className="chessly-hero">
           <div className="relative z-10 flex items-center justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.22em] text-[#ffb18e]">THE BOARD IS YOURS</p><h1 className="mt-2 text-3xl font-black sm:text-4xl">Make your next<br/>move count, {profile.display_name}.</h1><p className="mt-3 max-w-sm text-sm text-white/65">A calm space to play sharper, learn deeper and find your rhythm.</p><button onClick={()=>nav("playhub")} className="chessly-cta mt-5">Start a game <span>↗</span></button></div><div className="chessly-hero-art" aria-hidden="true"><span>♞</span><i>64</i></div></div>
           <div className="relative z-10 mt-7 flex flex-wrap gap-2"><span className="chessly-chip">♟ {profile.games_played} games played</span><span className="chessly-chip">✦ Practice at your pace</span></div>
