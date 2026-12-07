@@ -133,12 +133,12 @@ exports.recordTournamentMatchResult = onCall(async (request) => {
   const blackUid = game.black_player_id;
   const winnerUid = game.winner === "white" ? whiteUid : blackUid;
   const loserUid = game.winner === "white" ? blackUid : whiteUid;
+  const winnerRef = tournamentRef.collection("players").doc(winnerUid);
+  const loserRef = tournamentRef.collection("players").doc(loserUid);
 
   await db.runTransaction(async (tx) => {
     const [tournamentSnap, winnerSnap, loserSnap] = await Promise.all([
-      tx.get(tournamentRef),
-      tx.get(tournamentRef.collection("players").doc(winnerUid)),
-      tx.get(tournamentRef.collection("players").doc(loserUid)),
+      tx.get(tournamentRef), tx.get(winnerRef), tx.get(loserRef),
     ]);
     if (!tournamentSnap.exists) throw new HttpsError("not-found", "Tournament not found.");
     const tournament = tournamentSnap.data();
@@ -156,51 +156,51 @@ exports.recordTournamentMatchResult = onCall(async (request) => {
     }
 
     round[matchIndex] = { ...match, winnerId: winnerUid, status: "completed", gameId };
-    const winnerData = winnerSnap.exists ? winnerSnap.data() : {};
-    const loserData = loserSnap.exists ? loserSnap.data() : {};
-    tx.set(tournamentRef.collection("players").doc(winnerUid), {
-      wins: Number(winnerData.wins || 0) + 1,
-      status: "active",
-    }, { merge: true });
-    tx.set(tournamentRef.collection("players").doc(loserUid), {
-      losses: Number(loserData.losses || 0) + 1,
-      status: "eliminated",
-    }, { merge: true });
-
-    if (round.every(item => item.status === "completed")) {
-      const advancing = round.map(item => item.winnerId).filter(Boolean);
+    const roundFinished = round.every(item => item.status === "completed");
+    let championSnap = null;
+    let advancing = [];
+    let roster = new Map();
+    if (roundFinished) {
+      advancing = round.map(item => item.winnerId).filter(Boolean);
       if (advancing.length === 1) {
-        const championId = advancing[0];
-        const champion = await tx.get(tournamentRef.collection("players").doc(championId));
-        tx.update(tournamentRef, {
-          rounds,
-          status: "finished",
-          championId,
-          championName: champion.exists ? champion.data().name : "Champion",
-        });
-        tx.set(tournamentRef.collection("players").doc(championId), { status: "winner" }, { merge: true });
+        championSnap = await tx.get(tournamentRef.collection("players").doc(advancing[0]));
       } else {
         const rosterSnaps = await Promise.all(advancing.map(id => tx.get(tournamentRef.collection("players").doc(id))));
-        const roster = new Map(rosterSnaps.map(s => [s.id, s.exists ? s.data() : {}]));
-        const next = [];
-        for (let i = 0; i < advancing.length; i += 2) {
-          const aId = advancing[i];
-          const bId = advancing[i + 1] || null;
-          const a = roster.get(aId) || {};
-          const b = bId ? roster.get(bId) || {} : null;
-          next.push({
-            id: require("crypto").randomUUID(),
-            playerA: aId,
-            playerAName: a.name || "Player",
-            playerB: bId,
-            playerBName: b ? b.name || "Player" : "BYE",
-            winnerId: bId ? null : aId,
-            status: bId ? "pending" : "completed",
-          });
-        }
-        rounds.push(next);
-        tx.update(tournamentRef, { rounds, currentRound: Number(tournament.currentRound || 1) + 1 });
+        roster = new Map(rosterSnaps.map(s => [s.id, s.exists ? s.data() : {}]));
       }
+    }
+
+    const winnerData = winnerSnap.exists ? winnerSnap.data() : {};
+    const loserData = loserSnap.exists ? loserSnap.data() : {};
+    tx.set(winnerRef, { wins: Number(winnerData.wins || 0) + 1, status: "active" }, { merge: true });
+    tx.set(loserRef, { losses: Number(loserData.losses || 0) + 1, status: "eliminated" }, { merge: true });
+
+    if (roundFinished && advancing.length === 1) {
+      const championId = advancing[0];
+      tx.update(tournamentRef, {
+        rounds, status: "finished", championId,
+        championName: championSnap && championSnap.exists ? championSnap.data().name : "Champion",
+      });
+      tx.set(tournamentRef.collection("players").doc(championId), { status: "winner" }, { merge: true });
+    } else if (roundFinished) {
+      const next = [];
+      for (let i = 0; i < advancing.length; i += 2) {
+        const aId = advancing[i];
+        const bId = advancing[i + 1] || null;
+        const a = roster.get(aId) || {};
+        const b = bId ? roster.get(bId) || {} : null;
+        next.push({
+          id: require("crypto").randomUUID(),
+          playerA: aId,
+          playerAName: a.name || "Player",
+          playerB: bId,
+          playerBName: b ? b.name || "Player" : "BYE",
+          winnerId: bId ? null : aId,
+          status: bId ? "pending" : "completed",
+        });
+      }
+      rounds.push(next);
+      tx.update(tournamentRef, { rounds, currentRound: Number(tournament.currentRound || 1) + 1 });
     } else {
       tx.update(tournamentRef, { rounds });
     }
