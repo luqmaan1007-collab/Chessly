@@ -33,6 +33,7 @@ import { SafetyCenter } from "@/components/chess/SafetyCenter";
 import { showRewardedHintAd } from "@/lib/ads";
 import { PlayerDirectory } from "@/components/chess/PlayerDirectory";
 import { HelpPage } from "@/components/chess/HelpPage";
+import { StudyLibrary } from "@/components/chess/StudyLibrary";
 
 export const Route = createFileRoute("/")({ component: ChesslyHome });
 type Screen = "dashboard" | "profile" | "playhub" | "bots" | "multiplayer" | "friends" | "leaderboard" | "coaches" | "lessons" | "tournaments" | "feed" | "admin" | "search" | "help" | "game";
@@ -632,7 +633,7 @@ function ChesslyHome() {
       {screen === "help" && <HelpPage onBack={()=>nav("dashboard")}/>}
 
       {screen === "coaches" && <div className="space-y-5"><button onClick={()=>nav("dashboard")} className="text-sm font-bold text-muted-foreground">← Dashboard</button><h1 className="text-3xl font-black">Chess Coaches</h1><CoachesPanel onPlayCoach={chooseCoach}/></div>}
-      {screen === "lessons" && <div className="space-y-5"><button onClick={()=>nav("dashboard")} className="text-sm font-bold text-muted-foreground">← Dashboard</button><h1 className="text-3xl font-black">Learning path</h1><LessonsPath/></div>}
+      {screen === "lessons" && <div className="space-y-7"><button onClick={()=>nav("dashboard")} className="text-sm font-bold text-muted-foreground">← Dashboard</button><StudyLibrary/><div className="border-t border-border pt-6"><h2 className="mb-4 text-2xl font-black">Interactive board lessons</h2><LessonsPath/></div></div>}
 
       {screen === "game" && <div className="mx-auto max-w-3xl space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><button onClick={()=>nav(isSpectator?"tournaments":"playhub")} className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground"><ArrowLeft size={18}/> {isSpectator?"Back to tournament":"Leave game"}</button><div className="flex gap-2">{!isSpectator && roomGame && <button onClick={()=>setPremoveEnabled((value)=>!value)} className={`rounded-lg border px-3 py-2 text-xs font-bold ${premoveEnabled?"border-primary bg-primary/10 text-primary":"border-border"}`}>Premove {premoveEnabled?"On":"Off"}</button>}{!isSpectator && (roomGame?.hints_disabled ? <span className="rounded-lg border border-border px-3 py-2 text-xs font-bold text-muted-foreground">Hints disabled by host</span> : <button onClick={requestHint} disabled={isGameOver||!gameStarted||(roomGame&&turn!==myColor)||hintsRemaining===0} className="rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-xs font-black text-primary disabled:opacity-40" title="Show the engine recommended best move">Hint · {hintsRemaining}</button>)}<button onClick={()=>setMoveSound(v=>!v)} className="rounded-lg border border-border p-2" title="Toggle move sounds"><Volume2 className={moveSound?"text-primary":""}/></button></div></div>
