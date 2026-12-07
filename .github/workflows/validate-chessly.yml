@@ -22,5 +22,7 @@ jobs:
       - run: npm ci
       - name: TypeScript check
         run: npx tsc --noEmit
+      - name: Check Cloud Functions syntax
+        run: node --check functions/index.js
       - name: Production build
         run: npm run build
