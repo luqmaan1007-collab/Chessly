@@ -54,7 +54,6 @@ export function StudyLibrary() {
   const [step,setStep] = useState(0);
   const [selected,setSelected] = useState<string|null>(null);
   const [feedback,setFeedback] = useState<"idle"|"wrong"|"correct"|"solved">("idle");
-  const [started,setStarted] = useState(false);
 
   useEffect(()=>{
     try {
@@ -75,14 +74,12 @@ export function StudyLibrary() {
     setSelected(null);
     setStep(0);
     setFeedback("idle");
-    setStarted(false);
     if(!prepared){setGame(null);setSolution([]);return;}
     setGame(prepared.chess);
     setSolution(prepared.solution);
     setOrientation(prepared.orientation);
   };
 
-  useEffect(()=>{ if(tab==="puzzles"&&!started&&!game) loadPuzzle(puzzleIndex); },[tab,started,game,puzzleIndex]);
 
   const markSolved = () => {
     const id=activePuzzle.id;
