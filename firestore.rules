@@ -4,7 +4,9 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
       return request.auth != null &&
-        request.auth.token.firebase.sign_in_provider != "anonymous";
+        request.auth.token.firebase.sign_in_provider != "anonymous" &&
+        request.auth.token.banned != true &&
+        !exists(/databases/$(database)/documents/banned_users/$(request.auth.uid));
     }
 
 
@@ -41,8 +43,25 @@ service cloud.firestore {
 
     match /profiles/{uid} {
       allow read: if signedIn();
-      allow create, update: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          "display_name", "username_lower", "avatar_url", "country", "bio", "gm_badge_enabled",
+          "elo_bullet", "elo_blitz", "elo_rapid", "elo_classical", "elo_fischer",
+          "games_played", "wins", "losses", "draws", "updated_at"
+        ]);
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "display_name", "username_lower", "avatar_url", "country", "bio", "gm_badge_enabled",
+          "elo_bullet", "elo_blitz", "elo_rapid", "elo_classical", "elo_fischer",
+          "games_played", "wins", "losses", "draws", "updated_at"
+        ]);
       allow delete: if false;
+    }
+
+    match /banned_users/{uid} {
+      allow read, write: if false;
     }
 
     match /multiplayer_games/{gameId} {
