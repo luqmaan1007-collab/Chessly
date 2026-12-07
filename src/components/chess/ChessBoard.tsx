@@ -68,6 +68,7 @@ function ChessBoardView({
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressClickRef = useRef(false);
   const touchDragRef = useRef<Square | null>(null);
+  const dragStartPointRef = useRef<{ x: number; y: number } | null>(null);
 
   const chess = useMemo(() => {
     try {
@@ -180,9 +181,9 @@ function ChessBoardView({
       ));
       if (canPickUp) {
         touchDragRef.current = from;
-        setSelectedSquare(from);
-        event.preventDefault();
-        try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable */ }
+        dragStartPointRef.current = { x: event.clientX, y: event.clientY };
+        const squareElement = event.target instanceof Element ? event.target.closest("button") : null;
+        try { squareElement?.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable */ }
       }
       return;
     }
@@ -216,7 +217,11 @@ function ChessBoardView({
 
   const handleBoardPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (touchDragRef.current) {
-      event.preventDefault();
+      const start = dragStartPointRef.current;
+      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) {
+        setSelectedSquare(touchDragRef.current);
+        event.preventDefault();
+      }
       return;
     }
     const gesture = gestureRef.current;
@@ -236,10 +241,16 @@ function ChessBoardView({
   const handleBoardPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (touchDragRef.current) {
       const from = touchDragRef.current;
+      const start = dragStartPointRef.current;
+      const didDrag = Boolean(start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6);
       const to = squareAtPoint(event.clientX, event.clientY);
       touchDragRef.current = null;
-      suppressClickRef.current = true;
-      if (to && to !== from) attemptMove(from, to);
+      dragStartPointRef.current = null;
+      suppressClickRef.current = didDrag;
+      if (didDrag) {
+        if (to && to !== from) attemptMove(from, to);
+        else setSelectedSquare(from);
+      }
       return;
     }
     const gesture = gestureRef.current;
@@ -340,6 +351,7 @@ function ChessBoardView({
         longPressTimerRef.current = null;
         gestureRef.current = null;
         touchDragRef.current = null;
+        dragStartPointRef.current = null;
       }}
       onContextMenu={(event) => event.preventDefault()}
     >
