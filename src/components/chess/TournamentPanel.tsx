@@ -291,7 +291,7 @@ export function TournamentPanel({ userId, profile, signedIn, onEnterRoom, onWatc
   }
 
   async function deleteTournament(t: Tournament) {
-    if (t.hostId !== userId) return;
+    if (t.hostId !== userId && !isAdmin) return;
     if (!window.confirm('Delete "' + t.title + '" and all its tournament data?')) return;
     setBusy(true);
     try {
