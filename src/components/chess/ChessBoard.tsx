@@ -136,12 +136,8 @@ function ChessBoardView({
     return `${displayFiles[col]}${displayRanks[row]}` as Square;
   };
 
-  const annotationColorFromEvent = (event: ReactPointerEvent<HTMLDivElement>): AnnotationColor => {
-    if (event.ctrlKey || event.metaKey) return "red";
-    if (event.shiftKey) return "green";
-    if (event.altKey) return "blue";
-    return "orange";
-  };
+  // All board arrows use the same vivid green annotation style.
+  const annotationColorFromEvent = (_event: ReactPointerEvent<HTMLDivElement>): AnnotationColor => "green";
 
   const finishAnnotation = (to: Square | null) => {
     const gesture = gestureRef.current;
@@ -444,8 +440,8 @@ function ChessBoardView({
       <svg className="pointer-events-none absolute inset-0 z-30 h-full w-full" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
         <defs>
           {arrows.map((arrow, index) => (
-            <marker key={`${arrow.from}-${arrow.to}-${arrow.color}-${index}`} id={`chessly-arrowhead-${index}`} markerWidth="28" markerHeight="28" refX="23" refY="14" orient="auto" markerUnits="userSpaceOnUse" viewBox="0 0 28 28">
-              <path d="M 0 1 L 27 14 L 0 27 L 6 14 Z" fill={ANNOTATION_COLORS[arrow.color]} />
+            <marker key={`${arrow.from}-${arrow.to}-${arrow.color}-${index}`} id={`chessly-arrowhead-${index}`} markerWidth="44" markerHeight="44" refX="39" refY="22" orient="auto" markerUnits="userSpaceOnUse" viewBox="0 0 44 44">
+              <path d="M 0 2 L 43 22 L 0 42 L 10 22 Z" fill={ANNOTATION_COLORS[arrow.color]} />
             </marker>
           ))}
         </defs>
@@ -455,18 +451,16 @@ function ChessBoardView({
           const dx = Math.abs(FILES.indexOf(arrow.to[0] as (typeof FILES)[number]) - FILES.indexOf(arrow.from[0] as (typeof FILES)[number]));
           const dy = Math.abs(Number(arrow.to[1]) - Number(arrow.from[1]));
           const isKnightMove = (dx === 1 && dy === 2) || (dx === 2 && dy === 1);
-          // Route every annotation through a clear right-angle elbow.
-          // Knight arrows use the familiar L-shaped path; other arrows use the same bold elbow style.
-          const bendX = isKnightMove && dx === 1 ? start.x : end.x;
-          const bendY = isKnightMove && dx === 1 ? end.y : start.y;
-          const path = `M ${start.x} ${start.y} L ${bendX} ${bendY} L ${end.x} ${end.y}`;
+          // Draw a direct shaft from square center to square center.
+          // The SVG marker supplies a solid arrowhead at the destination.
+          const path = `M ${start.x} ${start.y} L ${end.x} ${end.y}`;
           return (
             <path
               key={`${arrow.from}-${arrow.to}-${arrow.color}-${index}`}
               d={path}
               fill="none"
               stroke={ANNOTATION_COLORS[arrow.color]}
-              strokeWidth="22"
+              strokeWidth="32"
               strokeLinecap="round"
               strokeLinejoin="round"
               markerEnd={`url(#chessly-arrowhead-${index})`}
