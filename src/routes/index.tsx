@@ -24,7 +24,8 @@ import type { ChessBot } from "@/lib/chess/bots";
 import { analyzeMoveForCoach, computeBestMove, type EngineProfile } from "@/lib/chess/engine";
 import type { ChessCoach } from "@/lib/chess/coaches";
 import { GAME_MODES, calculateEloDelta, getInitialFenForMode, type GameModeId, type TimeControlPreset } from "@/lib/chess/modes";
-import { fetchLeaderboard, publishPlayerProfile, type LeaderboardEntry, type LeaderboardRating } from "@/lib/chess/leaderboard";
+import { publishPlayerProfile, subscribeLeaderboard, type LeaderboardEntry, type LeaderboardRating } from "@/lib/chess/leaderboard";
+import { finalizeTournamentMatch } from "@/lib/chess/tournaments";
 import { COUNTRIES } from "@/lib/chess/countries";
 import { useAuth } from "@/hooks/useAuth";
 import { compressProfileImage } from "@/lib/profile-image";
@@ -195,16 +196,26 @@ function ChesslyHome() {
   useEffect(() => {
     if (screen !== "leaderboard" || !user) return;
     let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
     setLeaderboardLoading(true);
     setLeaderboardError("");
-    void publishPlayerProfile(profile).then(() => fetchLeaderboard(leaderboardRating)).then((entries) => {
-      if (!cancelled) setLeaderboardEntries(entries);
+    void publishPlayerProfile(profile).then(() => {
+      if (cancelled) return;
+      unsubscribe = subscribeLeaderboard(leaderboardRating, (entries) => {
+        setLeaderboardEntries(entries);
+        setLeaderboardLoading(false);
+        setLeaderboardError("");
+      }, (error) => {
+        setLeaderboardError(error.message || "Leaderboard could not be loaded.");
+        setLeaderboardLoading(false);
+      });
     }).catch((error) => {
-      if (!cancelled) setLeaderboardError(error instanceof Error ? error.message : "Leaderboard could not be loaded.");
-    }).finally(() => {
-      if (!cancelled) setLeaderboardLoading(false);
+      if (!cancelled) {
+        setLeaderboardError(error instanceof Error ? error.message : "Leaderboard could not be loaded.");
+        setLeaderboardLoading(false);
+      }
     });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; unsubscribe?.(); };
   }, [screen, leaderboardRating, user?.uid]);
 
   useEffect(() => {
@@ -303,12 +314,17 @@ function ChesslyHome() {
 
       if (roomGame && isRealRatedMatch) {
         const winner = actualWinner === "w" ? "white" : actualWinner === "b" ? "black" : "draw";
-        void updateDoc(doc(db, "multiplayer_games", roomGame.id), {
-          status: "finished",
-          winner,
-          result_reason: endReason ?? (chess.isCheckmate() ? "checkmate" : "draw"),
-          updated_at: new Date().toISOString(),
-        }).catch((error) => console.warn("Could not save match result", error));
+        try {
+          await updateDoc(doc(db, "multiplayer_games", roomGame.id), {
+            status: "finished",
+            winner,
+            result_reason: endReason ?? (chess.isCheckmate() ? "checkmate" : "draw"),
+            updated_at: new Date().toISOString(),
+          });
+          await finalizeTournamentMatch(roomGame.id);
+        } catch (error) {
+          console.warn("Could not finalize online match or tournament result", error);
+        }
       }
     })().catch((error) => {
       console.error("Game review failed", error);
