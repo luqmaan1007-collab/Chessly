@@ -65,11 +65,11 @@ export function StudyLibrary() {
 
   const activeLesson = useMemo(()=>LESSONS.find(x=>x.id===activeLessonId)||null,[activeLessonId]);
   const groups = useMemo(()=>Array.from(new Set(LESSONS.map(x=>x.group))),[]);
-  const activePuzzle = PUZZLES[puzzleIndex];
+  const activePuzzle = PUZZLES[puzzleIndex]!;
 
   const loadPuzzle = (index:number) => {
     const nextIndex=(index+PUZZLES.length)%PUZZLES.length;
-    const p=PUZZLES[nextIndex];
+    const p=PUZZLES[nextIndex]!;
     const prepared=makePuzzle(p);
     setPuzzleIndex(nextIndex);
     setSelected(null);
@@ -107,7 +107,7 @@ export function StudyLibrary() {
     if(!move){setFeedback("wrong");return;}
     let nextStep=step+1;
     if(nextStep<solution.length){
-      const reply=playUci(next,solution[nextStep]);
+      const reply=playUci(next,solution[nextStep]!);
       if(!reply){setFeedback("wrong");return;}
       nextStep++;
     }
@@ -186,7 +186,7 @@ export function StudyLibrary() {
             const piece=game.get(square as never);
             const isLight=((file.charCodeAt(0)-97)+rank)%2===0;
             const isSelected=selected===square;
-            const isTarget=legalTargets.includes(square);
+            const isTarget=legalTargets.includes(square as never);
             return <button key={square} onClick={()=>onSquareClick(square)} aria-label={square} className={`relative flex aspect-square items-center justify-center text-[clamp(22px,6.7vw,42px)] leading-none ${isLight?"bg-[#e9dfc9]":"bg-[#769656]"} ${isSelected?"ring-4 ring-inset ring-yellow-400":""}`}>
               {piece && <span className={piece.color==="w"?"text-white [text-shadow:0_1px_3px_#222,1px_1px_2px_#222]":"text-[#171717] [text-shadow:0_1px_1px_#eee]"}>{pieceGlyph(piece)}</span>}
               {isTarget && <span className={`absolute h-[28%] w-[28%] rounded-full ${piece?"border-[4px] border-black/25":"bg-black/25"}`}/>}
