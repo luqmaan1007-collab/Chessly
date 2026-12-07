@@ -32,7 +32,7 @@ import { SafetyCenter } from "@/components/chess/SafetyCenter";
 import { showRewardedHintAd } from "@/lib/ads";
 
 export const Route = createFileRoute("/")({ component: ChesslyHome });
-type Screen = "dashboard" | "profile" | "playhub" | "bots" | "multiplayer" | "friends" | "leaderboard" | "coaches" | "lessons" | "tournaments" | "feed" | "game";
+type Screen = "dashboard" | "profile" | "playhub" | "bots" | "multiplayer" | "friends" | "leaderboard" | "coaches" | "lessons" | "tournaments" | "feed" | "admin" | "game";
 type MoveRecord = { fenBefore: string; fenAfter: string; san: string; color: "w" | "b"; from: string; to: string; captured?: PieceSymbol | undefined };
 type ReviewRecord = MoveRecord & { grade: string; summary: string };
 type Opponent = { name: string; elo: number; country: string; depth: number; aggression: number; positionalWeight: number; blunderRate: number };
@@ -60,7 +60,7 @@ function playMoveSound(capture = false) { playLocalTone(capture ? 520 : 390); }
 function playGameEndSound() { playLocalTone(620, 0.12); }
 
 function ChesslyHome() {
-  const { user, isGuest, profile, loading: authLoading, signInWithGoogle, recordGameResult, continueAsGuest, updateProfile, signOut } = useAuth();
+  const { user, isAdmin, isOwner, isGuest, profile, loading: authLoading, signInWithGoogle, recordGameResult, continueAsGuest, updateProfile, signOut } = useAuth();
   const [displayName, setDisplayName] = useState(profile.display_name === "Guest Player" ? "" : profile.display_name);
   const [onboardingAvatar, setOnboardingAvatar] = useState(profile.avatar_url ?? "");
   const [avatarBusy, setAvatarBusy] = useState(false);
@@ -545,6 +545,18 @@ function ChesslyHome() {
 
         <section className="chessly-panel rounded-2xl border border-border bg-card p-4"><div className="flex items-center justify-between"><h2 className="text-xl font-black">Your circle</h2><span className="text-xs text-muted-foreground">0 online</span></div><p className="mt-3 text-sm text-muted-foreground">Your chess community will appear here.</p><button onClick={()=>nav("multiplayer")} className="mt-3 w-full rounded-xl border border-border py-3 font-bold">Offline bot games</button></section>
         <div className="grid grid-cols-2 gap-3"><button onClick={()=>nav("leaderboard")} className="rounded-xl border border-border bg-card p-4 text-left font-bold"><Trophy className="mb-2 text-primary"/>Leaderboard</button><button onClick={()=>nav("playhub")} className="rounded-xl bg-gradient-to-r from-lime-600 to-green-500 p-4 text-left font-black text-white">Play chess →</button></div>
+        {isAdmin && <button onClick={()=>nav("admin")} className="flex w-full items-center gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-left font-bold"><ShieldCheck className="text-emerald-600"/><span className="flex-1">Admin & moderation</span><span className="rounded-full bg-emerald-600 px-2 py-1 text-[10px] font-black text-white">{isOwner?"OWNER":"ADMIN"}</span></button>}
+      </div>}
+
+      {screen === "admin" && <div className="space-y-5">
+        <button onClick={()=>nav("dashboard")} className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground"><ArrowLeft size={18}/> Dashboard</button>
+        {isAdmin && user && !user.isAnonymous ? <>
+          <section className="rounded-2xl border border-emerald-500/40 bg-card p-5">
+            <div className="flex items-center gap-3"><ShieldCheck className="h-8 w-8 text-emerald-600"/><div><p className="text-xs font-bold uppercase tracking-widest text-emerald-600">Verified Firebase access</p><h1 className="text-2xl font-black">Chessly Admin</h1></div></div>
+            <div className="mt-4 rounded-xl bg-secondary/70 p-4"><p className="text-xs text-muted-foreground">Signed in as</p><p className="mt-1 break-all font-bold">{user.email || "Email unavailable"}</p><p className="mt-2 text-xs text-muted-foreground">Role</p><p className="font-black">{isOwner ? "Owner" : "Administrator"}</p></div>
+          </section>
+          <SafetyCenter user={user} showAdminQueue/>
+        </> : <section className="rounded-2xl border border-destructive/40 bg-card p-5"><h1 className="text-xl font-black">Access denied</h1><p className="mt-2 text-sm text-muted-foreground">This account does not have a verified Chessly administrator claim.</p><button onClick={()=>nav("dashboard")} className="mt-4 rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground">Return to dashboard</button></section>}
       </div>}
 
       {screen === "profile" && <div className="space-y-6">
