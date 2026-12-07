@@ -31,6 +31,8 @@ export interface UserProfile {
   wins: number;
   losses: number;
   draws: number;
+  xp: number;
+  study_xp_awards: string[];
 }
 
 const GUEST_KEY = "chessly-guest-session";
@@ -61,6 +63,7 @@ interface AuthContextValue {
   updateProfile: (updates: { display_name?: string; country?: string; avatar_url?: string | null; bio?: string; gm_badge_enabled?: boolean }) => Promise<{ error: string | null }>;
   recordGameResult: (params: { eloCategory: GameModeConfig["eloCategory"]; eloDelta: number; result: "win" | "loss" | "draw" }) => Promise<void>;
   refreshProfile: () => Promise<void>;
+  awardStudyXp: (eventId: string, amount: number) => boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -328,6 +331,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: null };
   };
 
+  const awardStudyXp: AuthContextValue["awardStudyXp"] = (eventId, amount) => {
+    const points = Math.max(0, Math.floor(amount));
+    if (!eventId || points <= 0 || profile.study_xp_awards.includes(eventId)) return false;
+    const next: UserProfile = {
+      ...profile,
+      xp: profile.xp + points,
+      study_xp_awards: [...profile.study_xp_awards, eventId],
+    };
+    setProfile(next);
+    saveProfile(next, activeProfileKey);
+    return true;
+  };
+
   const recordGameResult: AuthContextValue["recordGameResult"] = async ({ eloCategory, eloDelta, result }) => {
     setProfile((current) => {
       const next: UserProfile = {
@@ -351,7 +367,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider value={{
       user, isAdmin, isOwner, isBanned, isGuest, profile, loading, emailLinkPending, signUp, signIn, signInWithGoogle, completeEmailSignIn,
-      continueAsGuest, signOut, updateProfile, recordGameResult, refreshProfile,
+      continueAsGuest, signOut, updateProfile, recordGameResult, refreshProfile, awardStudyXp,
     }}>
       {children}
     </AuthContext.Provider>
