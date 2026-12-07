@@ -1,0 +1,24 @@
+name: Chessly validation
+
+on:
+  push:
+    branches:
+      - feat/firebase-email-link-green-ui
+  pull_request:
+    branches:
+      - feat/firebase-email-link-green-ui
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: TypeScript check
+        run: npx tsc --noEmit
+      - name: Production build
+        run: npm run build
