@@ -131,9 +131,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           clearTimeout(sessionRestoreTimer);
           sessionRestoreTimer = undefined;
         }
-        if (!firebaseUser && localStorage.getItem(AUTH_SESSION_KEY) === "1") {
-          // A previously signed-in user can briefly appear null while the native WebView
-          // restores Firebase persistence. Keep the splash up instead of flashing login.
+        if (!firebaseUser && localStorage.getItem(GUEST_KEY) !== "1") {
+          // Capacitor can emit a transient null while Firebase restores native persistence.
+          // Keep the splash up briefly for every non-guest startup instead of flashing login.
           sessionRestoreTimer = setTimeout(() => {
             if (disposed) return;
             localStorage.removeItem(AUTH_SESSION_KEY);
