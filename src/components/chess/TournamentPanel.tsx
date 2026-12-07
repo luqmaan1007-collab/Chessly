@@ -3,7 +3,7 @@ import {
   addDoc, collection, doc, getDocs, onSnapshot, orderBy, query, runTransaction, serverTimestamp,
   setDoc, updateDoc, where, type Timestamp,
 } from "firebase/firestore";
-import { Eye, Plus, Search, Swords, Trophy, Trash2 } from "lucide-react";
+import { Eye, Plus, Search, Swords, Trophy, Trash2, Medal, Award } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/integrations/firebase/client";
 import { GAME_MODES, getInitialFenForMode, type GameModeId } from "@/lib/chess/modes";
