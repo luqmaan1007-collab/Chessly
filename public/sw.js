@@ -1,5 +1,5 @@
 /* Chessly offline worker — compatible with current Android System WebView. */
-const VERSION = "chessly-webview-v3";
+const VERSION = "chessly-webview-v4";
 const SHELL_CACHE = `${VERSION}-shell`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const OFFLINE_URL = "/offline.html";
