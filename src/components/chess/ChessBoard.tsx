@@ -438,29 +438,42 @@ function ChessBoardView({
       </div>
 
       <svg className="pointer-events-none absolute inset-0 z-30 h-full w-full" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
-        <defs>
-          {arrows.map((arrow, index) => (
-            <marker key={`${arrow.from}-${arrow.to}-${arrow.color}-${index}`} id={`chessly-arrowhead-${index}`} markerWidth="44" markerHeight="44" refX="39" refY="22" orient="auto" markerUnits="userSpaceOnUse" viewBox="0 0 44 44">
-              <path d="M 0 2 L 43 22 L 0 42 L 10 22 Z" fill={ANNOTATION_COLORS[arrow.color]} />
-            </marker>
-          ))}
-        </defs>
         {arrows.map((arrow, index) => {
           const start = squareCenter(arrow.from);
           const end = squareCenter(arrow.to);
-          // Draw a direct shaft from square center to square center.
-          // The SVG marker supplies a solid arrowhead at the destination.
-          const path = `M ${start.x} ${start.y} L ${end.x} ${end.y}`;
+          const dx = end.x - start.x;
+          const dy = end.y - start.y;
+          const length = Math.hypot(dx, dy) || 1;
+          const ux = dx / length;
+          const uy = dy / length;
+          const px = -uy;
+          const py = ux;
+          // Filled polygon: thick shaft plus a large, unmistakable arrowhead.
+          const shaftHalf = 23;
+          const headHalf = 76;
+          const headLength = Math.min(112, length * 0.42);
+          const neckX = end.x - ux * headLength;
+          const neckY = end.y - uy * headLength;
+          const baseX = start.x + ux * 10;
+          const baseY = start.y + uy * 10;
+          const points = [
+            [baseX + px * shaftHalf, baseY + py * shaftHalf],
+            [neckX + px * shaftHalf, neckY + py * shaftHalf],
+            [neckX + px * headHalf, neckY + py * headHalf],
+            [end.x, end.y],
+            [neckX - px * headHalf, neckY - py * headHalf],
+            [neckX - px * shaftHalf, neckY - py * shaftHalf],
+            [baseX - px * shaftHalf, baseY - py * shaftHalf],
+          ];
+          const path = `M ${points.map(([x, y]) => `${x},${y}`).join(" L ")} Z`;
           return (
             <path
               key={`${arrow.from}-${arrow.to}-${arrow.color}-${index}`}
               d={path}
-              fill="none"
-              stroke={ANNOTATION_COLORS[arrow.color]}
-              strokeWidth="32"
-              strokeLinecap="round"
+              fill={ANNOTATION_COLORS.green}
+              stroke="rgba(0, 115, 38, 0.95)"
+              strokeWidth="5"
               strokeLinejoin="round"
-              markerEnd={`url(#chessly-arrowhead-${index})`}
             />
           );
         })}
