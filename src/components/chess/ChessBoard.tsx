@@ -22,7 +22,7 @@ type AnnotationGesture = {
 
 const ANNOTATION_COLORS: Record<AnnotationColor, string> = {
   orange: "rgba(255, 170, 0, 0.82)",
-  green: "rgba(35, 190, 90, 0.78)",
+  green: "rgba(25, 205, 85, 0.96)",
   red: "rgba(235, 55, 65, 0.78)",
   blue: "rgba(45, 135, 245, 0.78)",
 };
@@ -448,9 +448,6 @@ function ChessBoardView({
         {arrows.map((arrow, index) => {
           const start = squareCenter(arrow.from);
           const end = squareCenter(arrow.to);
-          const dx = Math.abs(FILES.indexOf(arrow.to[0] as (typeof FILES)[number]) - FILES.indexOf(arrow.from[0] as (typeof FILES)[number]));
-          const dy = Math.abs(Number(arrow.to[1]) - Number(arrow.from[1]));
-          const isKnightMove = (dx === 1 && dy === 2) || (dx === 2 && dy === 1);
           // Draw a direct shaft from square center to square center.
           // The SVG marker supplies a solid arrowhead at the destination.
           const path = `M ${start.x} ${start.y} L ${end.x} ${end.y}`;
