@@ -3,12 +3,13 @@ import {
   addDoc, collection, doc, getDocs, onSnapshot, orderBy, query, runTransaction, serverTimestamp,
   setDoc, updateDoc, where, type Timestamp,
 } from "firebase/firestore";
-import { Eye, Plus, Search, Swords, Trophy, Users } from "lucide-react";
+import { Eye, Plus, Search, Swords, Trophy, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/integrations/firebase/client";
 import { GAME_MODES, getInitialFenForMode, type GameModeId } from "@/lib/chess/modes";
 import type { MultiplayerGameRow } from "@/components/chess/MultiplayerLobby";
 import type { UserProfile } from "@/hooks/useAuth";
+import { deleteHostedTournament } from "@/lib/chess/tournaments";
 
 type Tournament = {
   id: string; title: string; hostId: string; hostName: string; mode: GameModeId;
@@ -186,14 +187,14 @@ export function TournamentPanel({ userId, profile, signedIn, onEnterRoom, onWatc
         const fen = getInitialFenForMode(t.mode);
         const elo = profile[modeCfg.eloCategory];
         const ref = await addDoc(collection(db,"multiplayer_games"), {
-          room_code: roomCode, mode: t.mode, time_control: preset.id, status: "waiting",
+          room_code: roomCode, tournament_id: t.id, tournament_match_id: match.id, mode: t.mode, time_control: preset.id, status: "waiting",
           white_player_id: userId, white_name: profile.display_name, white_elo: elo, white_country: profile.country,
           black_player_id: null, black_name: "", black_elo: 100, black_country: "",
           initial_fen: fen, current_fen: fen, moves: [], white_time_ms: preset.baseMs, black_time_ms: preset.baseMs,
           white_checks: 0, black_checks: 0, hints_disabled: Boolean(t.hintsDisabled), winner: null, result_reason: null,
           created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
         });
-        const game = { id:ref.id, room_code:roomCode, mode:t.mode, time_control:preset.id, status:"waiting", white_player_id:userId, white_name:profile.display_name, white_elo:elo, white_country:profile.country, black_player_id:null, black_name:"", black_elo:100, black_country:"", initial_fen:fen, current_fen:fen, moves:[], white_time_ms:preset.baseMs, black_time_ms:preset.baseMs, white_checks:0, black_checks:0, winner:null, result_reason:null } as MultiplayerGameRow;
+        const game = { id:ref.id, room_code:roomCode, tournament_id:t.id, tournament_match_id:match.id, mode:t.mode, time_control:preset.id, status:"waiting", white_player_id:userId, white_name:profile.display_name, white_elo:elo, white_country:profile.country, black_player_id:null, black_name:"", black_elo:100, black_country:"", initial_fen:fen, current_fen:fen, moves:[], white_time_ms:preset.baseMs, black_time_ms:preset.baseMs, white_checks:0, black_checks:0, winner:null, result_reason:null } as MultiplayerGameRow;
         onEnterRoom(game,"w");
       } else {
         const snap = existing.docs[0]!;
@@ -231,6 +232,20 @@ export function TournamentPanel({ userId, profile, signedIn, onEnterRoom, onWatc
       onWatchMatch(game);
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not watch this match."); }
     finally { setBusy(false); }
+  }
+
+  async function deleteTournament(t: Tournament) {
+    if (t.hostId !== userId) return;
+    if (!window.confirm('Delete "' + t.title + '" and all its tournament data?')) return;
+    setBusy(true);
+    try {
+      await deleteHostedTournament(t.id);
+      setItems(current => current.filter(item => item.id !== t.id));
+      setSelected(current => current?.id === t.id ? null : current);
+      toast.success("Tournament deleted.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not delete tournament.");
+    } finally { setBusy(false); }
   }
 
   async function reportWinner(t: Tournament, match: Match, winnerId: string) {
@@ -288,6 +303,7 @@ export function TournamentPanel({ userId, profile, signedIn, onEnterRoom, onWatc
       {selected.hostId===userId && <div className="rounded-xl border border-border bg-background p-3"><p className="text-xs text-muted-foreground">Tournament invite code</p><p className="font-mono text-xl font-black tracking-[.2em]">{selected.joinCode ?? "Legacy tournament — open join"}</p></div>}
       {selected.status==="registration" && <div className="flex flex-wrap gap-2">{!mine && selected.openJoin !== false && <button disabled={busy||players.length>=selected.playerLimit} onClick={()=>void joinTournament(selected)} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground disabled:opacity-50">Join tournament</button>}{selected.hostId===userId && <button disabled={busy||players.length<2} onClick={()=>void startTournament(selected)} className="rounded-xl border border-primary px-4 py-2 font-bold text-primary">Start tournament</button>}</div>}
       {selected.status!=="registration" && <div className="space-y-3"><h3 className="font-black">Bracket</h3>{selected.rounds.map((round,i)=><div key={i} className="space-y-2"><p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Round {i+1}</p>{round.map(match=><div key={match.id} className="rounded-xl border border-border bg-background p-3"><div className="flex items-center justify-between gap-2 text-sm"><span className={match.winnerId===match.playerA?"font-black text-primary":"font-semibold"}>{match.playerAName}</span><span className="text-xs text-muted-foreground">VS</span><span className={match.winnerId===match.playerB?"font-black text-primary":"font-semibold"}>{match.playerBName}</span></div>{match.status==="pending" && match.playerB && (userId===match.playerA||userId===match.playerB) && <button disabled={busy} onClick={()=>void openMatch(selected,match)} className="mt-2 w-full rounded-lg border border-primary px-3 py-2 text-xs font-bold text-primary">{userId===match.playerA?"Create / open match room":"Join match room"}</button>}{match.playerB && <button disabled={busy} onClick={()=>void watchMatch(selected,match)} className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-bold"><Eye size={14}/> Watch live game</button>}{match.status==="pending" && selected.hostId===userId && <div className="mt-2 flex gap-2"><button disabled={busy} onClick={()=>void reportWinner(selected,match,match.playerA)} className="flex-1 rounded-lg bg-primary/15 p-2 text-xs font-bold">Winner: {match.playerAName}</button>{match.playerB && <button disabled={busy} onClick={()=>void reportWinner(selected,match,match.playerB!)} className="flex-1 rounded-lg bg-primary/15 p-2 text-xs font-bold">Winner: {match.playerBName}</button>}</div>}{match.status==="completed"&&<p className="mt-2 text-xs font-bold text-primary">Winner: {match.winnerId===match.playerA?match.playerAName:match.playerBName}</p>}</div>)}</div>)}</div>}
+      {selected.hostId===userId && <div className="flex justify-end"><button disabled={busy} onClick={()=>void deleteTournament(selected)} className="inline-flex items-center gap-2 rounded-lg border border-destructive/40 px-3 py-2 text-xs font-bold text-destructive disabled:opacity-50"><Trash2 size={14}/> Delete tournament</button></div>}
       {selected.championName && <div className="rounded-xl bg-primary/10 p-4 text-center"><Trophy className="mx-auto h-8 w-8 text-primary"/><p className="mt-2 text-xs font-bold uppercase tracking-widest">Tournament champion</p><p className="text-2xl font-black">{selected.championName}</p></div>}
       <div><h3 className="mb-2 flex items-center gap-2 font-black"><Trophy size={18}/> {selected.status === "finished" ? "Final leaderboard" : "Player standings"}</h3>{selected.status === "finished" && <p className="mb-3 text-xs text-muted-foreground">Final tournament placements — visible to everyone viewing this tournament.</p>}<div className="space-y-2">{(selected.status === "finished" ? getFinalPlacements(selected, players) : [...players].sort((a,b)=>b.wins-a.wins||a.losses-b.losses)).map((p,index)=>{const place=selected.status === "finished" ? getFinalPlacements(selected, players)[index]?.place : index+1;return <div key={p.id} className="flex items-center gap-3 rounded-lg bg-background p-2"><div className={`grid h-9 w-9 shrink-0 place-items-center rounded-full font-black ${place===1?"bg-amber-400/20 text-amber-500":place===2?"bg-slate-400/20 text-slate-500":place===3?"bg-orange-400/20 text-orange-600":"bg-secondary"}`}>{place===1?"🥇":place===2?"🥈":place===3?"🥉":place}</div><div className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary font-bold">{p.avatarUrl?<img src={p.avatarUrl} alt="" className="h-full w-full object-cover"/>:p.name.slice(0,1).toUpperCase()}</div><span className="min-w-0 flex-1 truncate text-sm font-semibold">{p.name}{p.id===userId?" (You)":""}</span><span className="text-xs text-muted-foreground">{p.wins}W · {p.losses}L</span>{selected.status==="finished" && <span className="text-xs font-bold text-primary">{place===1?"Champion":`#${place}`}</span>}</div>})}</div></div>
     </section>}
