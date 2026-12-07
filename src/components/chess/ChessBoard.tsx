@@ -441,7 +441,9 @@ function ChessBoardView({
         )}
       </div>
 
-      {dragPreview && <div className="pointer-events-none absolute z-50 h-[12.5%] w-[12.5%] -translate-x-1/2 -translate-y-1/2 drop-shadow-2xl" style={{ left: dragPreview.x, top: dragPreview.y }}><ChessPiece type={dragPreview.type} color={dragPreview.color}/></div>}\n\n      <div className="absolute right-2 top-2 z-40">
+      {dragPreview && <div className="pointer-events-none absolute z-50 h-[12.5%] w-[12.5%] -translate-x-1/2 -translate-y-1/2 drop-shadow-2xl" style={{ left: dragPreview.x, top: dragPreview.y }}><ChessPiece type={dragPreview.type} color={dragPreview.color}/></div>}
+
+      <div className="absolute right-2 top-2 z-40">
         <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setAnnotationMode((current) => !current); setSelectedSquare(null); }}
           className={"inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-black shadow-lg backdrop-blur " + (annotationMode ? "border-emerald-400 bg-emerald-600 text-white" : "border-white/30 bg-black/70 text-white")}
           aria-pressed={annotationMode} title={annotationMode ? "Turn arrow drawing off" : "Draw arrows"}>
