@@ -104,7 +104,7 @@ exports.deleteChesslyTournament = onCall(async (request) => {
     const tournament = snap.data() || {};
     const claims = request.auth.token || {};
     const isOwner = claims.owner === true || claims.role === "owner";
-    const isAdmin = isOwner || claims.admin === true || claims.moderator === true || claims.role === "admin";
+    const isAdmin = isOwner || claims.admin === true || claims.moderator === true || claims.role === "admin" || claims.role === "moderator";
     const isHost = tournament.hostId === request.auth.uid;
     if (!isHost && !isAdmin) {
       throw new HttpsError("permission-denied", "Only the host, a Chessly administrator, or the owner can delete this tournament.");
