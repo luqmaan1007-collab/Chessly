@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { X, Trophy, Upload, LogOut } from "lucide-react";
+import { X, Trophy, Upload, LogOut, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { compressProfileImage } from "@/lib/profile-image";
@@ -80,7 +80,7 @@ export function AccountModal({ open, onClose }: AccountModalProps) {
                   {profile.display_name} {getCountryFlag(profile.country)}
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  {profile.games_played} games • {profile.wins}W / {profile.draws}D / {profile.losses}L
+                  {profile.games_played} games • {profile.wins}W / {profile.draws}D / {profile.losses}L • {profile.xp} XP
                 </p>
               </div>
             </div>
