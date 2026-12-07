@@ -74,7 +74,12 @@ exports.manageChesslyUser = onCall(async (request) => {
   }
 
   await auth.setCustomUserClaims(uid, nextClaims);
-  if (action === "ban") await auth.revokeRefreshTokens(uid);
+  if (action === "ban") {
+    await auth.updateUser(uid, { disabled: true });
+    await auth.revokeRefreshTokens(uid);
+  } else if (action === "unban") {
+    await auth.updateUser(uid, { disabled: false });
+  }
   const profileUpdate = {
     is_admin: nextClaims.admin === true || nextClaims.moderator === true,
     is_owner: false,
