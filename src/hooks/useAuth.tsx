@@ -31,6 +31,7 @@ export interface UserProfile {
 }
 
 const GUEST_KEY = "chessly-guest-session";
+const AUTH_SESSION_KEY = "chessly-auth-session";
 const PENDING_SIGNUP_KEY = "chessly-pending-signup";
 const PROFILE_KEY = (id: string) => `chessly-profile-v2:${id}`;
 const DEFAULT_PROFILE: UserProfile = {
@@ -98,6 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let disposed = false;
     let unsubscribeAuth: (() => void) | undefined;
     let appListener: PluginListenerHandle | undefined;
+    let sessionRestoreTimer: ReturnType<typeof setTimeout> | undefined;
 
     const handleIncomingLink = async (url: string) => {
       if (!url || !isEmailSignInLink(url)) return;
@@ -125,8 +127,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       unsubscribeAuth = observeFirebaseUser((firebaseUser) => {
         if (disposed) return;
+        if (sessionRestoreTimer) {
+          clearTimeout(sessionRestoreTimer);
+          sessionRestoreTimer = undefined;
+        }
+        if (!firebaseUser && localStorage.getItem(AUTH_SESSION_KEY) === "1") {
+          // A previously signed-in user can briefly appear null while the native WebView
+          // restores Firebase persistence. Keep the splash up instead of flashing login.
+          sessionRestoreTimer = setTimeout(() => {
+            if (disposed) return;
+            localStorage.removeItem(AUTH_SESSION_KEY);
+            setUser(null);
+            const guest = localStorage.getItem(GUEST_KEY) === "1";
+            setIsGuest(guest);
+            setProfile(readProfile(PROFILE_KEY(guest ? "guest" : "offline-player"), guest ? "guest" : "offline-player"));
+            setLoading(false);
+          }, 2500);
+          return;
+        }
         setUser(firebaseUser);
         if (firebaseUser) {
+          localStorage.setItem(AUTH_SESSION_KEY, "1");
           localStorage.removeItem(GUEST_KEY);
           setIsGuest(false);
           let pending: { email?: string; displayName?: string; country?: string; avatarUrl?: string | null } = {};
@@ -174,6 +195,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       disposed = true;
+      if (sessionRestoreTimer) clearTimeout(sessionRestoreTimer);
       unsubscribeAuth?.();
       void appListener?.remove();
     };
@@ -246,6 +268,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    localStorage.removeItem(AUTH_SESSION_KEY);
     try { await logoutFirebase(); } catch (error) { console.warn("Firebase sign-out failed", error); }
     localStorage.removeItem(GUEST_KEY);
     localStorage.removeItem("chessly-onboarding-done:guest");
