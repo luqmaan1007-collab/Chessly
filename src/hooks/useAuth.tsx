@@ -42,6 +42,8 @@ const DEFAULT_PROFILE: UserProfile = {
 
 interface AuthContextValue {
   user: User | null;
+  isAdmin: boolean;
+  isOwner: boolean;
   isGuest: boolean;
   profile: UserProfile;
   loading: boolean;
@@ -89,6 +91,8 @@ function getErrorMessage(error: unknown): string {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [isOwner, setIsOwner] = useState(false);
   const [isGuest, setIsGuest] = useState(false);
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
   const [loading, setLoading] = useState(true);
@@ -138,6 +142,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (disposed) return;
             localStorage.removeItem(AUTH_SESSION_KEY);
             setUser(null);
+            setIsAdmin(false);
+            setIsOwner(false);
             const guest = localStorage.getItem(GUEST_KEY) === "1";
             setIsGuest(guest);
             setProfile(readProfile(PROFILE_KEY(guest ? "guest" : "offline-player"), guest ? "guest" : "offline-player"));
@@ -147,6 +153,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         setUser(firebaseUser);
         if (firebaseUser) {
+          void firebaseUser.getIdTokenResult(true).then((token) => {
+            if (disposed) return;
+            const claims = token.claims;
+            const owner = claims.owner === true || claims.role === "owner";
+            setIsOwner(owner);
+            setIsAdmin(owner || claims.admin === true || claims.moderator === true || claims.role === "admin");
+          }).catch((error) => {
+            console.error("Could not read Chessly admin claims", error);
+            if (!disposed) { setIsAdmin(false); setIsOwner(false); }
+          });
           localStorage.setItem(AUTH_SESSION_KEY, "1");
           localStorage.removeItem(GUEST_KEY);
           setIsGuest(false);
@@ -308,7 +324,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={{
-      user, isGuest, profile, loading, emailLinkPending, signUp, signIn, signInWithGoogle, completeEmailSignIn,
+      user, isAdmin, isOwner, isGuest, profile, loading, emailLinkPending, signUp, signIn, signInWithGoogle, completeEmailSignIn,
       continueAsGuest, signOut, updateProfile, recordGameResult, refreshProfile,
     }}>
       {children}
