@@ -587,6 +587,7 @@ function ChesslyHome() {
           </section>
           <SafetyCenter user={user} showAdminQueue/>
           <PlayerDirectory user={user} isAdmin={isAdmin} isOwner={isOwner} mode="admin"/>
+          <TournamentPanel userId={user.uid} profile={profile} signedIn={true} isAdmin={isAdmin} isOwner={isOwner} adminMode onEnterRoom={enterRoom} onWatchMatch={(game)=>enterRoom(game,"w",true)}/>
         </> : <section className="rounded-2xl border border-destructive/40 bg-card p-5"><h1 className="text-xl font-black">Access denied</h1><p className="mt-2 text-sm text-muted-foreground">This account does not have a verified Chessly administrator claim.</p><button onClick={()=>nav("dashboard")} className="mt-4 rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground">Return to dashboard</button></section>}
       </div>}
 
