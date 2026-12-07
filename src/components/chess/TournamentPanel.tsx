@@ -157,21 +157,62 @@ export function TournamentPanel({ userId, profile, signedIn, onEnterRoom, onWatc
 
   async function startTournament(t: Tournament) {
     if (t.hostId !== userId) return;
-    if (players.length < 2) { toast.error("At least two players are needed."); return; }
-    if (players.length > t.playerLimit) { toast.error("The player limit has been reached."); return; }
     setBusy(true);
     try {
-      const shuffled = [...players].sort(() => Math.random() - 0.5);
-      const matches: Match[] = [];
-      for (let i = 0; i < shuffled.length; i += 2) {
-        const a = shuffled[i]!, b = shuffled[i + 1];
-        matches.push({ id: crypto.randomUUID(), playerA: a.id, playerAName: a.name, playerB: b?.id ?? null, playerBName: b?.name ?? "BYE", winnerId: b ? null : a.id, status: b ? "pending" : "completed" });
-      }
-      await updateDoc(doc(db, "tournaments", t.id), { status: "active", currentRound: 1, rounds: [matches] });
-      if (shuffled.length % 2) await updateDoc(doc(db, "tournaments", t.id, "players", shuffled[shuffled.length - 1]!.id), { wins: 1 });
-      toast.success("Tournament started — Round 1 is live.");
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not start tournament."); }
-    finally { setBusy(false); }
+      const tournamentRef = doc(db, "tournaments", t.id);
+      const rosterQuery = query(collection(db, "tournaments", t.id, "players"), orderBy("joinedAt", "asc"));
+      await runTransaction(db, async transaction => {
+        // Read the latest tournament and roster inside the transaction so the
+        // bracket cannot be created from a stale player count.
+        const tournamentSnap = await transaction.get(tournamentRef);
+        const rosterSnap = await transaction.get(rosterQuery);
+        if (!tournamentSnap.exists()) throw new Error("Tournament not found.");
+        const freshTournament = tournamentSnap.data() as Tournament;
+        if (freshTournament.hostId !== userId) throw new Error("Only the tournament host can start it.");
+        if (freshTournament.status !== "registration") throw new Error("This tournament has already started.");
+        const entrants = rosterSnap.docs.map(item => ({
+          id: item.id,
+          ...(item.data() as Omit<Player, "id">),
+        })) as Player[];
+        if (entrants.length < 2) throw new Error("At least two players must join before starting.");
+        if (entrants.length > freshTournament.playerLimit) throw new Error("The tournament has more players than its limit.");
+
+        const shuffled = [...entrants].sort(() => Math.random() - 0.5);
+        const matches: Match[] = [];
+        for (let i = 0; i < shuffled.length; i += 2) {
+          const a = shuffled[i]!;
+          const b = shuffled[i + 1];
+          matches.push({
+            id: crypto.randomUUID(),
+            playerA: a.id,
+            playerAName: a.name,
+            playerB: b?.id ?? null,
+            playerBName: b?.name ?? "BYE",
+            winnerId: b ? null : a.id,
+            status: b ? "pending" : "completed",
+          });
+        }
+
+        transaction.update(tournamentRef, {
+          status: "active",
+          currentRound: 1,
+          rounds: [matches],
+          startedAt: serverTimestamp(),
+          startedWithPlayers: entrants.length,
+        });
+        if (shuffled.length % 2 === 1) {
+          const byePlayer = shuffled[shuffled.length - 1]!;
+          transaction.set(
+            doc(db, "tournaments", t.id, "players", byePlayer.id),
+            { wins: (byePlayer.wins || 0) + 1, status: "active" },
+            { merge: true },
+          );
+        }
+      });
+      toast.success("Tournament started with the players who joined. Unfilled places are not required.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not start tournament.");
+    } finally { setBusy(false); }
   }
 
   async function openMatch(t: Tournament, match: Match) {
@@ -314,7 +355,7 @@ export function TournamentPanel({ userId, profile, signedIn, onEnterRoom, onWatc
       {selected.hostId===userId && <label className="flex items-center gap-3 rounded-xl border border-border p-3 text-sm font-semibold"><input type="checkbox" checked={Boolean(selected.hintsDisabled)} disabled={busy} onChange={e=>{const value=e.target.checked;setBusy(true);void updateDoc(doc(db,"tournaments",selected.id),{hintsDisabled:value}).then(()=>{setSelected(current=>current?{...current,hintsDisabled:value}:current);toast.success(value?"Hints disabled for tournament matches.":"Hints enabled for tournament matches.");}).catch(error=>toast.error(error instanceof Error?error.message:"Could not update hint setting.")).finally(()=>setBusy(false));}} className="h-4 w-4 accent-primary"/> Disable hints in tournament games</label>}
       <p className="text-xs font-semibold text-muted-foreground">{selected.openJoin === false ? "CODE ONLY JOINING" : "OPEN JOINING"}</p>
       {selected.hostId===userId && <div className="rounded-xl border border-border bg-background p-3"><p className="text-xs text-muted-foreground">Tournament invite code</p><p className="font-mono text-xl font-black tracking-[.2em]">{selected.joinCode ?? "Legacy tournament — open join"}</p></div>}
-      {selected.status==="registration" && <div className="flex flex-wrap gap-2">{!mine && selected.openJoin !== false && <button disabled={busy||players.length>=selected.playerLimit} onClick={()=>void joinTournament(selected)} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground disabled:opacity-50">Join tournament</button>}{selected.hostId===userId && <button disabled={busy||players.length<2} onClick={()=>void startTournament(selected)} className="rounded-xl border border-primary px-4 py-2 font-bold text-primary">Start tournament</button>}</div>}
+      {selected.status==="registration" && <div className="flex flex-wrap gap-2">{!mine && selected.openJoin !== false && <button disabled={busy||players.length>=selected.playerLimit} onClick={()=>void joinTournament(selected)} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground disabled:opacity-50">Join tournament</button>}{selected.hostId===userId && <div className="flex flex-col gap-1"><button disabled={busy||players.length<2} onClick={()=>void startTournament(selected)} className="rounded-xl border border-primary px-4 py-2 font-bold text-primary disabled:opacity-50">{busy?"Starting…":`Start now (${players.length} joined)`}</button><span className="text-xs text-muted-foreground">Starts with 2 or more players — you do not need to fill all {selected.playerLimit} spots.</span></div>}</div>}
       {selected.status!=="registration" && <div className="space-y-3"><h3 className="font-black">Bracket</h3>{selected.rounds.map((round,i)=><div key={i} className="space-y-2"><p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Round {i+1}</p>{round.map(match=><div key={match.id} className="rounded-xl border border-border bg-background p-3"><div className="flex items-center justify-between gap-2 text-sm"><span className={match.winnerId===match.playerA?"font-black text-primary":"font-semibold"}>{match.playerAName}</span><span className="text-xs text-muted-foreground">VS</span><span className={match.winnerId===match.playerB?"font-black text-primary":"font-semibold"}>{match.playerBName}</span></div>{match.status==="pending" && match.playerB && (userId===match.playerA||userId===match.playerB) && <button disabled={busy} onClick={()=>void openMatch(selected,match)} className="mt-2 w-full rounded-lg border border-primary px-3 py-2 text-xs font-bold text-primary">Open / join match room</button>}{match.playerB && <button disabled={busy} onClick={()=>void watchMatch(selected,match)} className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-bold"><Eye size={14}/> Watch live game</button>}{match.status==="pending" && selected.hostId===userId && <div className="mt-2 flex gap-2"><button disabled={busy} onClick={()=>void reportWinner(selected,match,match.playerA)} className="flex-1 rounded-lg bg-primary/15 p-2 text-xs font-bold">Winner: {match.playerAName}</button>{match.playerB && <button disabled={busy} onClick={()=>void reportWinner(selected,match,match.playerB!)} className="flex-1 rounded-lg bg-primary/15 p-2 text-xs font-bold">Winner: {match.playerBName}</button>}</div>}{match.status==="completed"&&<p className="mt-2 text-xs font-bold text-primary">Winner: {match.winnerId===match.playerA?match.playerAName:match.playerBName}</p>}</div>)}</div>)}</div>}
       {selected.hostId===userId && <div className="flex justify-end"><button disabled={busy} onClick={()=>void deleteTournament(selected)} className="inline-flex items-center gap-2 rounded-lg border border-destructive/40 px-3 py-2 text-xs font-bold text-destructive disabled:opacity-50"><Trash2 size={14}/> Delete tournament</button></div>}
       {selected.championName && <div className="rounded-xl bg-primary/10 p-4 text-center"><Trophy className="mx-auto h-8 w-8 text-primary"/><p className="mt-2 text-xs font-bold uppercase tracking-widest">Tournament champion</p><p className="text-2xl font-black">{selected.championName}</p></div>}
