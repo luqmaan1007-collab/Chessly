@@ -124,7 +124,7 @@ export function AccountModal({ open, onClose }: AccountModalProps) {
                 >
                   {COUNTRIES.map((c) => (
                     <option key={c.code} value={c.code}>
-                      {c.flag} {c.name}
+                      {c.code} {c.name}
                     </option>
                   ))}
                 </select>
