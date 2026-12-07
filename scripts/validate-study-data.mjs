@@ -28,7 +28,7 @@ function playUci(chess, uci) {
 
 for (const puzzle of puzzles) {
   const chess = new Chess(puzzle.fen);
-  const moves = puzzle.moves.trim().split(/\\s+/);
+  const moves = puzzle.moves.trim().split(/\s+/);
   assert.ok(moves.length >= 2, `Puzzle ${puzzle.id} must have a setup move and solution`);
   for (const [index, uci] of moves.entries()) {
     assert.ok(playUci(chess, uci), `Illegal move ${uci} at ply ${index + 1} in puzzle ${puzzle.id}`);
