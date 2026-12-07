@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Chess } from "chess.js";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
-import { BookOpen, CheckCircle2, GraduationCap, Lightbulb, Puzzle, RotateCcw, Trophy, ChevronRight, RefreshCw } from "lucide-react";
+import { BookOpen, CheckCircle2, GraduationCap, Lightbulb, Puzzle, RotateCcw, Trophy, ChevronRight, RefreshCw, Zap } from "lucide-react";
 import lessonData from "@/data/chessly-lessons.json";
 import puzzleData from "@/data/chessly-puzzles.json";
 
