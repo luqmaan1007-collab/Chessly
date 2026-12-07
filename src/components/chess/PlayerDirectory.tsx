@@ -9,7 +9,7 @@ import { runAdminAction, type AdminAction } from "@/lib/chess/admin";
 type PlayerRecord = {
   id: string;
   display_name: string;
-  username_lower?: string;
+  username_lower?: string | undefined;
   avatar_url: string | null;
   country: string;
   bio?: string;
