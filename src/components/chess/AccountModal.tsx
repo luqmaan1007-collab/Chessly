@@ -80,7 +80,7 @@ export function AccountModal({ open, onClose }: AccountModalProps) {
                   {profile.display_name} {getCountryFlag(profile.country)}
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  {profile.games_played} games • {profile.wins}W / {profile.draws}D / {profile.losses}L • {profile.xp} XP
+                  {profile.games_played} games • {profile.wins}W / {profile.draws}D / {profile.losses}L • <Zap className="inline h-3 w-3 text-primary"/> {profile.xp} XP
                 </p>
               </div>
             </div>
