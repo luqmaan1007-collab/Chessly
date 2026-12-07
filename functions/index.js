@@ -75,11 +75,12 @@ exports.manageChesslyUser = onCall(async (request) => {
 
   await auth.setCustomUserClaims(uid, nextClaims);
   if (action === "ban") await auth.revokeRefreshTokens(uid);
-  await db.collection("profiles").doc(uid).set({
+  const profileUpdate = {
     is_admin: nextClaims.admin === true || nextClaims.moderator === true,
     is_owner: false,
-    banned: action === "ban" ? true : action === "unban" ? false : undefined,
     updated_at: new Date().toISOString(),
-  }, { merge: true });
+  };
+  if (action === "ban" || action === "unban") profileUpdate.banned = action === "ban";
+  await db.collection("profiles").doc(uid).set(profileUpdate, { merge: true });
   return { success: true };
 });
