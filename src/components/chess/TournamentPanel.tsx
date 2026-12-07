@@ -160,12 +160,14 @@ export function TournamentPanel({ userId, profile, signedIn, onEnterRoom, onWatc
     setBusy(true);
     try {
       const tournamentRef = doc(db, "tournaments", t.id);
-      const rosterQuery = query(collection(db, "tournaments", t.id, "players"), orderBy("joinedAt", "asc"));
+      // The Web SDK transaction API only supports DocumentReference reads.
+      // Load the player collection with getDocs, then transactionally verify
+      // the tournament is still accepting its first start.
+      const rosterSnap = await getDocs(
+        query(collection(db, "tournaments", t.id, "players"), orderBy("joinedAt", "asc")),
+      );
       await runTransaction(db, async transaction => {
-        // Read the latest tournament and roster inside the transaction so the
-        // bracket cannot be created from a stale player count.
         const tournamentSnap = await transaction.get(tournamentRef);
-        const rosterSnap = await transaction.get(rosterQuery);
         if (!tournamentSnap.exists()) throw new Error("Tournament not found.");
         const freshTournament = tournamentSnap.data() as Tournament;
         if (freshTournament.hostId !== userId) throw new Error("Only the tournament host can start it.");
