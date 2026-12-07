@@ -162,8 +162,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           void (async () => {
             let token = await firebaseUser.getIdTokenResult(true);
             if (firebaseUser.email?.toLowerCase() === "luqmaan1007@hotmail.com") {
-              await ensureChesslyOwner();
-              token = await firebaseUser.getIdTokenResult(true);
+              try {
+                await ensureChesslyOwner();
+                token = await firebaseUser.getIdTokenResult(true);
+              } catch (ownerSyncError) {
+                console.warn("Owner role sync is unavailable; using existing verified claims.", ownerSyncError);
+                token = await firebaseUser.getIdTokenResult();
+              }
             }
             if (disposed) return;
             const claims = token.claims;
@@ -290,6 +295,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(GUEST_KEY, "1");
       const guestProfile = readProfile(PROFILE_KEY("guest"), "guest");
       setUser(null);
+      setIsAdmin(false);
+      setIsOwner(false);
+      setIsBanned(false);
       setIsGuest(true);
       setProfile(guestProfile);
       return { error: null };
@@ -304,6 +312,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem(GUEST_KEY);
     localStorage.removeItem("chessly-onboarding-done:guest");
     setUser(null);
+    setIsAdmin(false);
+    setIsOwner(false);
+    setIsBanned(false);
     setIsGuest(false);
     setProfile(DEFAULT_PROFILE);
   };
