@@ -499,7 +499,7 @@ function ChesslyHome() {
     </button>
     <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border"/>OR<span className="h-px flex-1 bg-border"/></div>
     <button disabled={authBusy} onClick={async()=>{setAuthBusy(true);const result=await continueAsGuest();setAuthBusy(false);if(result.error)toast.error(result.error);}} className="w-full rounded-xl border border-border px-4 py-3 font-bold hover:bg-secondary">Continue as guest · no saved progress</button>
-    <p className="mt-4 text-center text-xs text-muted-foreground">Guest play is temporary. Online multiplayer requires a Google account.</p>
+    <p className="mt-4 text-center text-xs text-muted-foreground">Guest games are not saved. Online multiplayer requires a Google account.</p>
   </div></div>;
 
   if (!onboardingDone) return <div className="grid min-h-screen place-items-center bg-background px-4 text-foreground"><div className="w-full max-w-lg rounded-3xl border border-border bg-card p-7 shadow-2xl">
@@ -531,7 +531,6 @@ function ChesslyHome() {
       window.localStorage.setItem(user ? `chessly-onboarding-done:${user.uid}` : "chessly-onboarding-done:guest","1");
       setOnboardingDone(true);
     }} className="mt-5 w-full rounded-xl bg-primary px-4 py-3 font-bold text-primary-foreground disabled:opacity-50">Continue to dashboard</button>
-    <p className="mt-3 text-xs text-muted-foreground">Guest identity is only kept for this browser session.</p>
   </div></div>;
 
   const moveHistory = moveRecords.map((move) => move.san);
