@@ -194,8 +194,8 @@ function ChessBoardView({
         setSelectedSquare(from);
         const rect = boardRef.current?.getBoundingClientRect();
         setDragPreview({ from, x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0), type: piece.type, color: piece.color });
-        try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable */ }
-        event.preventDefault();
+        // Do not cancel the native click on pointer-down: taps must still select a square.
+        // Pointer capture is applied only after the pointer has actually started dragging.
       }
       return;
     }
@@ -213,6 +213,7 @@ function ChessBoardView({
       const start = dragStartPointRef.current;
       if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) {
         setSelectedSquare(touchDragRef.current);
+        try { if (!event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable */ }
         const rect = boardRef.current?.getBoundingClientRect();
         if (rect) setDragPreview(current => current ? { ...current, x: event.clientX - rect.left, y: event.clientY - rect.top } : current);
         event.preventDefault();
@@ -423,7 +424,7 @@ function ChessBoardView({
                       "--piece-from-x": `${(displayFiles.indexOf(lastMove.from[0] as (typeof FILES)[number]) - fIdx) * 111.111}%`,
                       "--piece-from-y": `${(displayRanks.indexOf(lastMove.from[1] as (typeof RANKS)[number]) - rIdx) * 111.111}%`,
                     } as unknown as CSSProperties) : undefined}
-                    className={`relative z-10 h-[90%] w-[90%] cursor-grab active:cursor-grabbing drop-shadow-sm ${lastMove?.to === sq ? "animate-piece-arrive" : ""} ${isPremoveFrom ? "opacity-45" : ""} ${dragPreview?.from === sq ? "opacity-30" : ""} ${dragPreview?.from === sq ? "opacity-30" : ""}`}
+                    className={`relative z-10 h-[90%] w-[90%] cursor-grab active:cursor-grabbing drop-shadow-sm ${lastMove?.to === sq ? "animate-piece-arrive" : ""} ${isPremoveFrom ? "opacity-45" : ""} ${dragPreview?.from === sq ? "opacity-30" : ""}`}
                   >
                     <ChessPiece type={piece.type} color={piece.color} />
                   </div>
