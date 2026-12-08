@@ -91,6 +91,18 @@ exports.manageChesslyUser = onCall(async (request) => {
 });
 
 
+async function deleteFirestoreDocumentTree(documentRef) {
+  const childCollections = await documentRef.listCollections();
+  for (const childCollection of childCollections) {
+    while (true) {
+      const children = await childCollection.limit(100).get();
+      if (children.empty) break;
+      for (const child of children.docs) await deleteFirestoreDocumentTree(child.ref);
+    }
+  }
+  await documentRef.delete();
+}
+
 exports.deleteChesslyTournament = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
   const tournamentId = typeof request.data?.tournamentId === "string" ? request.data.tournamentId.trim() : "";
@@ -98,41 +110,52 @@ exports.deleteChesslyTournament = onCall(async (request) => {
 
   const tournamentRef = db.collection("tournaments").doc(tournamentId);
   try {
-    const snap = await tournamentRef.get();
+    const [snap, profileSnap] = await Promise.all([
+      tournamentRef.get(),
+      db.collection("profiles").doc(request.auth.uid).get(),
+    ]);
     if (!snap.exists) throw new HttpsError("not-found", "Tournament not found.");
 
     const tournament = snap.data() || {};
     const claims = request.auth.token || {};
-    const isOwner = claims.owner === true || claims.role === "owner";
-    const isAdmin = isOwner || claims.admin === true || claims.moderator === true || claims.role === "admin" || claims.role === "moderator";
+    const verifiedOwnerEmail = String(claims.email || "").toLowerCase() === OWNER_EMAIL && claims.email_verified === true;
+    const profile = profileSnap.exists ? profileSnap.data() : {};
+    const isOwner = verifiedOwnerEmail || claims.owner === true || claims.role === "owner";
+    const isAdmin = isOwner || claims.admin === true || claims.moderator === true ||
+      claims.role === "admin" || claims.role === "moderator" || profile.is_admin === true;
     const isHost = tournament.hostId === request.auth.uid;
     if (!isHost && !isAdmin) {
-      throw new HttpsError("permission-denied", "Only the host, a Chessly administrator, or the owner can delete this tournament.");
+      throw new HttpsError("permission-denied", "Only the host, a Chessly administrator, or the verified owner can delete this tournament.");
     }
 
-    // Remove linked match documents, then recursively delete the tournament
-    // and every nested collection so no orphaned player or child records remain.
-    const linkedGames = await db.collection("multiplayer_games")
-      .where("tournament_id", "==", tournamentId)
-      .get();
-    for (let offset = 0; offset < linkedGames.docs.length; offset += 400) {
-      const batch = db.batch();
-      for (const game of linkedGames.docs.slice(offset, offset + 400)) batch.delete(game.ref);
-      await batch.commit();
+    const gameRefs = new Map();
+    const linkedGames = await db.collection("multiplayer_games").where("tournament_id", "==", tournamentId).get();
+    for (const game of linkedGames.docs) gameRefs.set(game.ref.path, game.ref);
+    const rounds = Array.isArray(tournament.rounds) ? tournament.rounds : [];
+    for (const round of rounds) {
+      if (!Array.isArray(round)) continue;
+      for (const match of round) {
+        if (typeof match?.gameId === "string" && match.gameId) {
+          const gameRef = db.collection("multiplayer_games").doc(match.gameId);
+          gameRefs.set(gameRef.path, gameRef);
+        }
+        if (typeof match?.id === "string" && match.id) {
+          const gameRef = db.collection("multiplayer_games").doc("tournament-" + match.id);
+          gameRefs.set(gameRef.path, gameRef);
+        }
+      }
     }
 
-    await db.recursiveDelete(tournamentRef);
-    return { success: true };
+    for (const gameRef of gameRefs.values()) await deleteFirestoreDocumentTree(gameRef);
+    await deleteFirestoreDocumentTree(tournamentRef);
+    return { success: true, deletedMatches: gameRefs.size };
   } catch (error) {
     if (error instanceof HttpsError) throw error;
     console.error("deleteChesslyTournament failed", {
-      tournamentId,
-      uid: request.auth.uid,
-      code: error && error.code,
-      message: error && error.message,
-      stack: error && error.stack,
+      tournamentId, uid: request.auth.uid, code: error && error.code,
+      message: error && error.message, stack: error && error.stack,
     });
-    const detail = error && error.message ? String(error.message).slice(0, 180) : "unknown Firestore error";
+    const detail = error && error.message ? String(error.message).slice(0, 220) : "unknown Firestore error";
     throw new HttpsError("internal", `Tournament deletion failed: ${detail}`);
   }
 });
