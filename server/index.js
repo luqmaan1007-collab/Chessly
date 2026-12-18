@@ -55,11 +55,104 @@ function elo(rating, opponent, score) {
   return Math.round(rating + 32 * (score - 1 / (1 + 10 ** ((opponent - rating) / 400))));
 }
 function playerRoom(id) { return `player:${id}`; }
+function ratingMode(value) {
+  const mode = safeText(value || "rapid", 20).toLowerCase();
+  return ["bullet", "blitz", "rapid"].includes(mode) ? mode : "rapid";
+}
 
 app.get("/health", (_req, res) => res.json({
   ok: true, service: "chessly-backend", websocket: true, started_at: SERVER_STARTED_AT, timestamp: new Date().toISOString()
 }));
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
+
+
+// Authenticated custom rooms. The room document and waiting game are created atomically.
+const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+app.post("/api/rooms", requireAuth, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const mode = ratingMode(req.body?.mode);
+    const timeControl = safeText(req.body?.timeControl || "10+0", 12);
+    if (!/^\d{1,2}\+\d{1,2}$/.test(timeControl)) return fail(res, 400, "Invalid time control.");
+    const profileSnap = await db.collection("profiles").doc(uid).get();
+    const hostName = safeText(profileSnap.data()?.name || req.user.name || req.user.email || "Player", 32);
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const code = Array.from({ length: 6 }, () => ROOM_ALPHABET[crypto.randomInt(ROOM_ALPHABET.length)]).join("");
+      const roomRef = db.collection("custom_rooms").doc(code);
+      const gameRef = db.collection("multiplayer_games").doc();
+      const created = await db.runTransaction(async tx => {
+        const existing = await tx.get(roomRef);
+        if (existing.exists) return false;
+        tx.create(roomRef, {
+          code, hostUid: uid, hostName, guestUid: null, gameId: gameRef.id,
+          status: "waiting", mode, timeControl, createdAt: FieldValue.serverTimestamp()
+        });
+        tx.create(gameRef, {
+          white_player_id: uid, black_player_id: null, status: "waiting",
+          mode, time_control: timeControl, room_code: code,
+          fen: new Chess().fen(), moves: [], turn: "w",
+          created_at: FieldValue.serverTimestamp(), rating_applied: false
+        });
+        return true;
+      });
+      if (created) return res.status(201).json({ success: true, code, gameId: gameRef.id, status: "waiting", colour: "white", mode, timeControl });
+    }
+    return fail(res, 503, "Could not generate a unique room code. Try again.");
+  } catch (error) {
+    console.error("custom room create:", error);
+    return fail(res, 500, "Could not create custom room.");
+  }
+});
+
+app.post("/api/rooms/:code/join", requireAuth, async (req, res) => {
+  try {
+    const code = safeText(req.params.code, 8).toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(code)) return fail(res, 400, "Enter a valid six-character room code.");
+    const uid = req.user.uid;
+    const roomRef = db.collection("custom_rooms").doc(code);
+    let joined;
+    try {
+      joined = await db.runTransaction(async tx => {
+        const roomSnap = await tx.get(roomRef);
+        if (!roomSnap.exists) throw new Error("ROOM_NOT_FOUND");
+        const room = roomSnap.data();
+        if (room.hostUid === uid) throw new Error("CANNOT_JOIN_OWN_ROOM");
+        if (room.status !== "waiting" || room.guestUid) throw new Error("ROOM_NOT_AVAILABLE");
+        const gameRef = db.collection("multiplayer_games").doc(room.gameId);
+        const gameSnap = await tx.get(gameRef);
+        if (!gameSnap.exists || gameSnap.data()?.status !== "waiting") throw new Error("ROOM_NOT_AVAILABLE");
+        const hostIsWhite = crypto.randomInt(0, 2) === 0;
+        const whiteUid = hostIsWhite ? room.hostUid : uid;
+        const blackUid = hostIsWhite ? uid : room.hostUid;
+        tx.update(roomRef, {
+          guestUid: uid, whiteUid, blackUid, status: "active",
+          joinedAt: FieldValue.serverTimestamp()
+        });
+        tx.update(gameRef, {
+          white_player_id: whiteUid, black_player_id: blackUid,
+          status: "active", turn: "w", started_at: FieldValue.serverTimestamp()
+        });
+        return {
+          success: true, code, gameId: room.gameId, status: "active",
+          colour: whiteUid === uid ? "white" : "black", mode: room.mode || "rapid",
+          opponentUid: room.hostUid
+        };
+      });
+    } catch (error) {
+      const status = error.message === "ROOM_NOT_FOUND" ? 404 :
+        error.message === "CANNOT_JOIN_OWN_ROOM" ? 403 : 409;
+      return fail(res, status, error.message);
+    }
+    io.to(`game:${joined.gameId}`).emit("room:joined", {
+      gameId: joined.gameId, code, status: "active"
+    });
+    delete joined.opponentUid;
+    return res.json(joined);
+  } catch (error) {
+    console.error("custom room join:", error);
+    return fail(res, 500, "Could not join custom room.");
+  }
+});
 
 // Queue is server-owned: clients cannot choose their opponent or colour.
 app.post("/api/matchmaking/join", requireAuth, async (req, res) => {
@@ -71,7 +164,7 @@ app.post("/api/matchmaking/join", requireAuth, async (req, res) => {
     const gameRef = db.collection("multiplayer_games").doc();
     const profileSnap = await db.collection("profiles").doc(uid).get();
     const profile = profileSnap.data() || {};
-    const rating = Number(profile.rating || 1200);
+    const rating = Number(profile.ratings?.[ratingMode(mode)]?.rating || profile.rating || 1200);
 
     const result = await db.runTransaction(async tx => {
       const existing = await tx.get(queueRef);
@@ -289,15 +382,39 @@ async function settleGame(gameId) {
     if (!snap.exists) return;
     const game = snap.data();
     if (game.status !== "finished" || game.rating_applied) return;
+    if (!game.white_player_id || !game.black_player_id) return;
     const whiteRef = db.collection("profiles").doc(game.white_player_id);
     const blackRef = db.collection("profiles").doc(game.black_player_id);
     const [whiteSnap, blackSnap] = await Promise.all([tx.get(whiteRef), tx.get(blackRef)]);
     const white = whiteSnap.data() || {}, black = blackSnap.data() || {};
-    const wr = Number(white.rating || 1200), br = Number(black.rating || 1200);
+    const mode = ratingMode(game.mode);
+    const wr = Number(white.ratings?.[mode]?.rating || white.rating || 1200);
+    const br = Number(black.ratings?.[mode]?.rating || black.rating || 1200);
     const score = game.winner === "white" ? 1 : game.winner === "black" ? 0 : 0.5;
-    tx.set(whiteRef, { rating: elo(wr, br, score), games_played: FieldValue.increment(1), updated_at: FieldValue.serverTimestamp() }, { merge: true });
-    tx.set(blackRef, { rating: elo(br, wr, 1 - score), games_played: FieldValue.increment(1), updated_at: FieldValue.serverTimestamp() }, { merge: true });
-    tx.update(ref, { rating_applied: true });
+    const wNext = elo(wr, br, score), bNext = elo(br, wr, 1 - score);
+    const updateMode = (profile, next, won, lost, draw) => {
+      const old = profile.ratings?.[mode] || {};
+      return {
+        rating: next,
+        gamesPlayed: Number(old.gamesPlayed || 0) + 1,
+        wins: Number(old.wins || 0) + (won ? 1 : 0),
+        losses: Number(old.losses || 0) + (lost ? 1 : 0),
+        draws: Number(old.draws || 0) + (draw ? 1 : 0)
+      };
+    };
+    const whiteWon = game.winner === "white", blackWon = game.winner === "black";
+    const draw = !game.winner || game.winner === "draw";
+    tx.set(whiteRef, {
+      rating: wNext, games_played: FieldValue.increment(1),
+      ratings: { ...(white.ratings || {}), [mode]: updateMode(white, wNext, whiteWon, blackWon, draw) },
+      updated_at: FieldValue.serverTimestamp()
+    }, { merge: true });
+    tx.set(blackRef, {
+      rating: bNext, games_played: FieldValue.increment(1),
+      ratings: { ...(black.ratings || {}), [mode]: updateMode(black, bNext, blackWon, whiteWon, draw) },
+      updated_at: FieldValue.serverTimestamp()
+    }, { merge: true });
+    tx.update(ref, { rating_applied: true, rating_mode: mode });
   });
   await settleTournamentGame(gameId);
 }
@@ -329,6 +446,23 @@ io.on("connection", socket => {
         }, { merge: true });
       });
     } catch (error) { console.error("presence disconnect:", error); }
+  });
+  socket.on("room:join", async ({ gameId } = {}, ack = () => {}) => {
+    try {
+      const id = safeText(gameId, 100);
+      if (!id) return ack({ ok: false, error: "Game ID is required." });
+      const snap = await db.collection("multiplayer_games").doc(id).get();
+      if (!snap.exists) return ack({ ok: false, error: "Room not found." });
+      const game = snap.data();
+      if (!["waiting", "active"].includes(game.status) ||
+          ![game.white_player_id, game.black_player_id].includes(uid)) {
+        return ack({ ok: false, error: "Room access denied." });
+      }
+      socket.join(`game:${snap.id}`);
+      return ack({ ok: true, game: { id: snap.id, ...game }, roomCode: game.room_code || null });
+    } catch {
+      return ack({ ok: false, error: "Could not enter custom room." });
+    }
   });
   socket.on("game:join", async ({ gameId } = {}, ack = () => {}) => {
     try {
@@ -471,6 +605,32 @@ app.get("/api/tournaments/:id", requireAuth, async (req, res) => {
   if (!snap.exists) return fail(res, 404, "Tournament not found.");
   const players = await ref.collection("players").get();
   res.json({ id: snap.id, ...snap.data(), players: players.docs.map(d => ({ id: d.id, ...d.data() })) });
+});
+
+app.get("/api/profile/stats", requireAuth, async (req, res) => {
+  try {
+    const snap = await db.collection("profiles").doc(req.user.uid).get();
+    const profile = snap.data() || {};
+    const ratings = {};
+    for (const mode of ["bullet", "blitz", "rapid"]) {
+      const item = profile.ratings?.[mode] || {};
+      ratings[mode] = {
+        rating: Number(item.rating || profile.rating || 1200),
+        gamesPlayed: Number(item.gamesPlayed || 0),
+        wins: Number(item.wins || 0),
+        losses: Number(item.losses || 0),
+        draws: Number(item.draws || 0)
+      };
+    }
+    return res.json({
+      uid: req.user.uid,
+      overall: { rating: Number(profile.rating || 1200), gamesPlayed: Number(profile.games_played || 0) },
+      ratings
+    });
+  } catch (error) {
+    console.error("profile stats:", error);
+    return fail(res, 500, "Could not load rating statistics.");
+  }
 });
 
 app.get("/api/leaderboard", requireAuth, async (req, res) => {
