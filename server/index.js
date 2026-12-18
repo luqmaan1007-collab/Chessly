@@ -184,6 +184,90 @@ async function applyGameMove(uid, gameId, moveInput) {
   });
 }
 
+async function settleTournamentGame(gameId) {
+  const gameRef = db.collection("multiplayer_games").doc(gameId);
+  await db.runTransaction(async tx => {
+    const gameSnap = await tx.get(gameRef);
+    if (!gameSnap.exists) return;
+    const game = gameSnap.data();
+    if (!game.tournament_id || !game.tournament_match_id || game.status !== "finished") return;
+    if (game.winner !== "white" && game.winner !== "black") return;
+    const tournamentRef = db.collection("tournaments").doc(game.tournament_id);
+    const tournamentSnap = await tx.get(tournamentRef);
+    if (!tournamentSnap.exists || tournamentSnap.data().status !== "active") return;
+    const tournament = tournamentSnap.data();
+    const rounds = Array.isArray(tournament.rounds) ? tournament.rounds.map(round => [...round]) : [];
+    const roundIndex = Number(tournament.currentRound || 1) - 1;
+    const round = rounds[roundIndex];
+    if (!round) return;
+    const matchIndex = round.findIndex(match => match.id === game.tournament_match_id);
+    if (matchIndex < 0 || round[matchIndex].status === "completed") return;
+    const match = round[matchIndex];
+    const whiteUid = game.white_player_id;
+    const blackUid = game.black_player_id;
+    if (![match.playerA, match.playerB].includes(whiteUid) || ![match.playerA, match.playerB].includes(blackUid)) return;
+    const winnerUid = game.winner === "white" ? whiteUid : blackUid;
+    const loserUid = winnerUid === whiteUid ? blackUid : whiteUid;
+    const winnerRef = tournamentRef.collection("players").doc(winnerUid);
+    const loserRef = tournamentRef.collection("players").doc(loserUid);
+    const [winnerSnap, loserSnap] = await Promise.all([tx.get(winnerRef), tx.get(loserRef)]);
+    round[matchIndex] = { ...match, winnerId: winnerUid, status: "completed", gameId };
+    const roundFinished = round.every(item => item.status === "completed");
+    const advancing = roundFinished ? round.map(item => item.winnerId).filter(Boolean) : [];
+    let roster = new Map();
+    let championSnap = null;
+    if (roundFinished && advancing.length === 1) {
+      championSnap = await tx.get(tournamentRef.collection("players").doc(advancing[0]));
+    } else if (roundFinished) {
+      const rosterSnaps = await Promise.all(advancing.map(id => tx.get(tournamentRef.collection("players").doc(id))));
+      roster = new Map(rosterSnaps.map(s => [s.id, s.exists ? s.data() : {}]));
+    }
+    const winnerData = winnerSnap.exists ? winnerSnap.data() : {};
+    const loserData = loserSnap.exists ? loserSnap.data() : {};
+    tx.set(winnerRef, { wins: Number(winnerData.wins || 0) + 1, status: "active" }, { merge: true });
+    tx.set(loserRef, { losses: Number(loserData.losses || 0) + 1, status: "eliminated" }, { merge: true });
+    if (roundFinished && advancing.length === 1) {
+      const championId = advancing[0];
+      tx.update(tournamentRef, {
+        rounds, status: "finished", championId,
+        championName: championSnap && championSnap.exists ? championSnap.data().name : "Champion",
+        finishedAt: FieldValue.serverTimestamp()
+      });
+      tx.set(tournamentRef.collection("players").doc(championId), { status: "winner" }, { merge: true });
+    } else if (roundFinished) {
+      const next = [];
+      for (let i = 0; i < advancing.length; i += 2) {
+        const aId = advancing[i], bId = advancing[i + 1] || null;
+        const a = roster.get(aId) || {}, b = bId ? roster.get(bId) || {} : null;
+        const pairingId = crypto.randomUUID();
+        const pairing = {
+          id: pairingId, playerA: aId, playerAName: a.name || "Player",
+          playerB: bId, playerBName: b ? b.name || "Player" : "BYE",
+          winnerId: bId ? null : aId, status: bId ? "pending" : "completed"
+        };
+        if (bId) {
+          const gameRefNext = db.collection("multiplayer_games").doc();
+          const aIsWhite = crypto.randomInt(0, 2) === 0;
+          tx.create(gameRefNext, {
+            white_player_id: aIsWhite ? aId : bId,
+            black_player_id: aIsWhite ? bId : aId,
+            status: "active", mode: "tournament", time_control: "10+0",
+            fen: new Chess().fen(), moves: [], turn: "w",
+            tournament_id: tournamentRef.id, tournament_match_id: pairingId,
+            created_at: FieldValue.serverTimestamp(), rating_applied: false
+          });
+          pairing.gameId = gameRefNext.id;
+        }
+        next.push(pairing);
+      }
+      rounds.push(next);
+      tx.update(tournamentRef, { rounds, currentRound: Number(tournament.currentRound || 1) + 1 });
+    } else {
+      tx.update(tournamentRef, { rounds });
+    }
+  });
+}
+
 async function settleGame(gameId) {
   const ref = db.collection("multiplayer_games").doc(gameId);
   await db.runTransaction(async tx => {
@@ -201,6 +285,7 @@ async function settleGame(gameId) {
     tx.set(blackRef, { rating: elo(br, wr, 1 - score), games_played: FieldValue.increment(1), updated_at: FieldValue.serverTimestamp() }, { merge: true });
     tx.update(ref, { rating_applied: true });
   });
+  await settleTournamentGame(gameId);
 }
 
 io.use(async (socket, next) => {
@@ -326,11 +411,26 @@ app.post("/api/tournaments/:id/start", requireAuth, async (req, res) => {
       const firstRound = [];
       for (let i = 0; i < players.length; i += 2) {
         const a = players[i], b = players[i + 1] || null;
-        firstRound.push({
-          id: crypto.randomUUID(), playerA: a.uid, playerAName: a.name || "Player",
+        const pairingId = crypto.randomUUID();
+        const pairing = {
+          id: pairingId, playerA: a.uid, playerAName: a.name || "Player",
           playerB: b?.uid || null, playerBName: b?.name || "BYE",
           winnerId: b ? null : a.uid, status: b ? "pending" : "completed"
-        });
+        };
+        if (b) {
+          const gameRef = db.collection("multiplayer_games").doc();
+          const aIsWhite = crypto.randomInt(0, 2) === 0;
+          tx.create(gameRef, {
+            white_player_id: aIsWhite ? a.uid : b.uid,
+            black_player_id: aIsWhite ? b.uid : a.uid,
+            status: "active", mode: "tournament", time_control: "10+0",
+            fen: new Chess().fen(), moves: [], turn: "w",
+            tournament_id: ref.id, tournament_match_id: pairingId,
+            created_at: FieldValue.serverTimestamp(), rating_applied: false
+          });
+          pairing.gameId = gameRef.id;
+        }
+        firstRound.push(pairing);
       }
       tx.update(ref, { status: "active", currentRound: 1, rounds: [firstRound], startedAt: FieldValue.serverTimestamp() });
       for (const p of players) tx.set(ref.collection("players").doc(p.uid), { status: "active" }, { merge: true });
