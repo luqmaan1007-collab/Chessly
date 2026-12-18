@@ -108,8 +108,19 @@ app.post("/api/matchmaking/join", requireAuth, async (req, res) => {
         created_at: FieldValue.serverTimestamp(),
         rating_applied: false
       });
-      return { waiting: false, gameId: gameRef.id, colour: whiteId === uid ? "white" : "black" };
+      return {
+        waiting: false, gameId: gameRef.id,
+        opponentUid: opponentData.uid,
+        colour: whiteId === uid ? "white" : "black"
+      };
     });
+    if (!result.waiting && result.opponentUid) {
+      io.to(playerRoom(result.opponentUid)).emit("matchmaking:matched", {
+        gameId: result.gameId,
+        colour: result.colour === "white" ? "black" : "white"
+      });
+      delete result.opponentUid;
+    }
     return res.status(200).json(result);
   } catch (error) {
     console.error("matchmaking join:", error);
@@ -203,6 +214,23 @@ io.use(async (socket, next) => {
 io.on("connection", socket => {
   const uid = socket.data.user.uid;
   socket.join(playerRoom(uid));
+  const presenceRef = db.collection("presence").doc(uid);
+  presenceRef.set({
+    online: true, connectionCount: FieldValue.increment(1),
+    lastSeen: FieldValue.serverTimestamp()
+  }, { merge: true }).catch(error => console.error("presence connect:", error));
+  socket.on("disconnect", async () => {
+    try {
+      await db.runTransaction(async tx => {
+        const snap = await tx.get(presenceRef);
+        const count = Math.max(0, Number(snap.data()?.connectionCount || 1) - 1);
+        tx.set(presenceRef, {
+          online: count > 0, connectionCount: count,
+          lastSeen: FieldValue.serverTimestamp()
+        }, { merge: true });
+      });
+    } catch (error) { console.error("presence disconnect:", error); }
+  });
   socket.on("game:join", async ({ gameId } = {}, ack = () => {}) => {
     try {
       const snap = await db.collection("multiplayer_games").doc(safeText(gameId, 100)).get();
