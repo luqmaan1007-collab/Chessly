@@ -170,11 +170,12 @@ async function applyGameMove(uid, gameId, moveInput) {
     if (!side) throw new Error("NOT_A_PLAYER");
     const chess = new Chess(game.fen || new Chess().fen());
     if (chess.turn() !== side) throw new Error("NOT_YOUR_TURN");
-    const move = chess.move({
+    const moveSpec = {
       from: safeText(moveInput?.from, 2),
-      to: safeText(moveInput?.to, 2),
-      promotion: safeText(moveInput?.promotion || "q", 1)
-    });
+      to: safeText(moveInput?.to, 2)
+    };
+    if (moveInput?.promotion) moveSpec.promotion = safeText(moveInput.promotion, 1);
+    const move = chess.move(moveSpec);
     if (!move) throw new Error("ILLEGAL_MOVE");
     const moves = [...(Array.isArray(game.moves) ? game.moves : []), {
       from: move.from, to: move.to, san: move.san, promotion: move.promotion || null,
