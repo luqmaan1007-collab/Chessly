@@ -144,7 +144,19 @@ app.get("/api/games/:gameId", requireAuth, async (req, res) => {
   if (![game.white_player_id, game.black_player_id].includes(req.user.uid)) {
     return fail(res, 403, "You are not a player in this game.");
   }
-  return res.json({ id: snap.id, ...game });
+  const [whiteProfile, blackProfile] = await Promise.all([
+    db.collection("profiles").doc(game.white_player_id).get(),
+    db.collection("profiles").doc(game.black_player_id).get()
+  ]);
+  const safeProfile = snap => ({
+    name: safeText(snap.data()?.name || "Player", 32),
+    rating: Number(snap.data()?.rating || 1200)
+  });
+  return res.json({
+    id: snap.id, ...game,
+    whitePlayer: safeProfile(whiteProfile),
+    blackPlayer: safeProfile(blackProfile)
+  });
 });
 
 async function applyGameMove(uid, gameId, moveInput) {
@@ -357,6 +369,18 @@ io.on("connection", socket => {
 });
 
 // Tournament service: server creates pairings and validates membership/results.
+app.get("/api/tournaments", requireAuth, async (_req, res) => {
+  const snap = await db.collection("tournaments").orderBy("createdAt", "desc").limit(30).get();
+  const tournaments = await Promise.all(snap.docs.map(async doc => {
+    const players = await doc.ref.collection("players").get();
+    return {
+      id: doc.id, ...doc.data(),
+      players: players.docs.map(player => ({ id: player.id, ...player.data() }))
+    };
+  }));
+  res.json({ tournaments });
+});
+
 app.post("/api/tournaments", requireAuth, async (req, res) => {
   const name = safeText(req.body?.name, 70);
   const capacity = Math.min(128, Math.max(2, Number(req.body?.capacity || 16)));
