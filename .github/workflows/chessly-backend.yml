@@ -1,0 +1,29 @@
+name: Chessly backend checks
+
+on:
+  push:
+    branches: [main, backend/production-services]
+    paths:
+      - "server/**"
+      - ".github/workflows/chessly-backend.yml"
+  pull_request:
+    paths:
+      - "server/**"
+      - ".github/workflows/chessly-backend.yml"
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package.json
+      - name: Install backend dependencies
+        working-directory: server
+        run: npm install --ignore-scripts
+      - name: Check server syntax
+        working-directory: server
+        run: npm run check
