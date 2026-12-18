@@ -26,7 +26,8 @@ All endpoints except `GET /health` and `GET /api/health` require:
 
 - `POST /api/matchmaking/join` — JSON: `{ "mode": "rapid", "timeControl": "10+0" }`
 - `POST /api/matchmaking/cancel`
-- `GET /api/games/:gameId`
+- `GET /api/games/:gameId` — includes the two public player profile names/ratings
+- `GET /api/tournaments` — lists the latest 30 tournaments and registered players
 - `POST /api/tournaments` — JSON: `{ "name": "Weekend Swiss", "capacity": 16 }`
 - `POST /api/tournaments/:id/join`
 - `POST /api/tournaments/:id/start` — host only
