@@ -9,6 +9,7 @@ import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 
 const PORT = Number(process.env.PORT || 8080);
+const SERVER_STARTED_AT = new Date().toISOString();
 const ORIGINS = (process.env.CLIENT_ORIGIN || "").split(",").map(x => x.trim()).filter(Boolean);
 const SERVICE_ACCOUNT = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
 
@@ -56,7 +57,7 @@ function elo(rating, opponent, score) {
 function playerRoom(id) { return `player:${id}`; }
 
 app.get("/health", (_req, res) => res.json({
-  ok: true, service: "chessly-backend", websocket: true, timestamp: new Date().toISOString()
+  ok: true, service: "chessly-backend", websocket: true, started_at: SERVER_STARTED_AT, timestamp: new Date().toISOString()
 }));
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 
