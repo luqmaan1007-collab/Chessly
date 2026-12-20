@@ -340,6 +340,48 @@ async function settleGame(gameId) {
   await settleTournamentGame(gameId);
 }
 
+
+const broadcastRoom = id => \`broadcast:\${id}\`;
+function broadcastConsent(game) {
+  const consent = game.broadcast_consent || {};
+  return Boolean(game.status === "active" && game.broadcast_enabled === true &&
+    consent[game.white_player_id] === true && consent[game.black_player_id] === true);
+}
+async function publicBroadcastCard(gameId, game) {
+  if (!broadcastConsent(game)) return null;
+  const [whiteSnap, blackSnap] = await Promise.all([
+    db.collection("profiles").doc(game.white_player_id).get(),
+    db.collection("profiles").doc(game.black_player_id).get()
+  ]);
+  const profile = snap => ({
+    name: safeText(snap.data()?.name || "Player", 32),
+    rating: Number(snap.data()?.rating || 1200)
+  });
+  return {
+    gameId, whitePlayer: profile(whiteSnap), blackPlayer: profile(blackSnap),
+    mode: safeText(game.mode || "chess", 20),
+    timeControl: safeText(game.time_control || "—", 12),
+    fen: game.fen || new Chess().fen(),
+    moves: Array.isArray(game.moves) ? game.moves : [],
+    turn: game.turn || "w", status: game.status,
+    whiteTimeMs: Number.isFinite(Number(game.white_time_ms)) ? Number(game.white_time_ms) : null,
+    blackTimeMs: Number.isFinite(Number(game.black_time_ms)) ? Number(game.black_time_ms) : null,
+    clockTurnStartedAt: Number(game.clock_turn_started_at) || null,
+    updatedAt: game.last_move_at?.toDate?.()?.toISOString?.() || null
+  };
+}
+async function loadBroadcastCard(gameId) {
+  const snap = await db.collection("multiplayer_games").doc(gameId).get();
+  if (!snap.exists) return null;
+  return publicBroadcastCard(snap.id, snap.data());
+}
+async function publishBroadcastUpdate(gameId) {
+  const card = await loadBroadcastCard(gameId);
+  if (card) io.to(broadcastRoom(gameId)).emit("broadcast:updated", card);
+  else io.to(broadcastRoom(gameId)).emit("broadcast:removed", { gameId, reason: "unavailable" });
+  return card;
+}
+
 io.use(async (socket, next) => {
   try {
     socket.data.user = await verifyToken(socket.handshake.auth?.token);
@@ -383,6 +425,13 @@ io.on("connection", socket => {
       const result = await applyGameMove(uid, safeText(payload.gameId, 100), payload.move);
       if (result.status === "finished") await settleGame(result.gameId);
       io.to(`game:${result.gameId}`).emit("game:updated", result);
+      if (result.status === "finished") {
+        io.to(broadcastRoom(result.gameId)).emit("broadcast:removed", { gameId: result.gameId, reason: "finished" });
+        io.emit("broadcast:removed", { gameId: result.gameId, reason: "finished" });
+      } else {
+        const card = await publishBroadcastUpdate(result.gameId);
+        if (card) io.emit("broadcast:available", card);
+      }
       ack({ ok: true, ...result });
     } catch (error) {
       ack({ ok: false, error: error.message || "Move rejected." });
@@ -424,6 +473,10 @@ io.on("connection", socket => {
       });
       if (result.status === "finished") await settleGame(result.gameId);
       io.to(`game:${result.gameId}`).emit("game:updated", result);
+      if (result.status === "finished") {
+        io.to(broadcastRoom(result.gameId)).emit("broadcast:removed", { gameId: result.gameId, reason: "finished" });
+        io.emit("broadcast:removed", { gameId: result.gameId, reason: "finished" });
+      }
       ack({ ok: true, ...result });
     } catch (error) { ack({ ok: false, error: error.message || "Could not respond to draw offer." }); }
   });
@@ -442,9 +495,32 @@ io.on("connection", socket => {
       });
       await settleGame(result.gameId);
       io.to(`game:${result.gameId}`).emit("game:updated", result);
+      io.to(broadcastRoom(result.gameId)).emit("broadcast:removed", { gameId: result.gameId, reason: "finished" });
+      io.emit("broadcast:removed", { gameId: result.gameId, reason: "finished" });
       ack({ ok: true, ...result });
     } catch (error) { ack({ ok: false, error: error.message }); }
   });
+
+  socket.on("broadcast:join", async ({ gameId } = {}, ack = () => {}) => {
+    try {
+      const id = safeText(gameId, 100);
+      if (!id) return ack({ ok: false, error: "Missing game ID." });
+      const snap = await db.collection("multiplayer_games").doc(id).get();
+      if (!snap.exists) return ack({ ok: false, error: "Broadcast not found." });
+      const game = snap.data();
+      if (!broadcastConsent(game)) return ack({ ok: false, error: "Both players must enable broadcasting while the game is active." });
+      socket.join(broadcastRoom(id));
+      return ack({ ok: true, game: await publicBroadcastCard(id, game) });
+    } catch (error) {
+      return ack({ ok: false, error: error.message || "Could not watch broadcast." });
+    }
+  });
+  socket.on("broadcast:leave", ({ gameId } = {}, ack = () => {}) => {
+    const id = safeText(gameId, 100);
+    if (id) socket.leave(broadcastRoom(id));
+    ack({ ok: true });
+  });
+
 });
 
 // Tournament service: server creates pairings and validates membership/results.
@@ -555,6 +631,60 @@ app.get("/api/leaderboard", requireAuth, async (req, res) => {
   const limit = Math.min(100, Math.max(1, Number(req.query.limit || 50)));
   const snap = await db.collection("profiles").orderBy("rating", "desc").limit(limit).get();
   res.json({ players: snap.docs.map(d => ({ id: d.id, name: safeText(d.data().name || "Player", 32), rating: Number(d.data().rating || 1200), gamesPlayed: Number(d.data().games_played || 0) })) });
+});
+
+
+app.get("/api/broadcasts", requireAuth, async (req, res) => {
+  try {
+    const search = safeText(req.query.search || "", 40).toLowerCase();
+    const snap = await db.collection("multiplayer_games")
+      .where("broadcast_enabled", "==", true).limit(100).get();
+    const cards = await Promise.all(snap.docs.map(d => publicBroadcastCard(d.id, d.data())));
+    const visible = cards.filter(Boolean).filter(card => {
+      if (!search) return true;
+      return card.whitePlayer.name.toLowerCase().includes(search) ||
+        card.blackPlayer.name.toLowerCase().includes(search);
+    });
+    return res.json({ broadcasts: visible });
+  } catch (error) {
+    console.error("broadcast list:", error);
+    return fail(res, 500, "Could not load live broadcasts.");
+  }
+});
+app.post("/api/games/:gameId/broadcast", requireAuth, async (req, res) => {
+  try {
+    if (typeof req.body?.enabled !== "boolean") return fail(res, 400, "enabled must be true or false.");
+    const gameId = safeText(req.params.gameId, 100);
+    if (!gameId) return fail(res, 400, "Invalid game ID.");
+    const ref = db.collection("multiplayer_games").doc(gameId);
+    const result = await db.runTransaction(async tx => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw new Error("GAME_NOT_FOUND");
+      const game = snap.data();
+      if (![game.white_player_id, game.black_player_id].includes(req.user.uid)) throw new Error("NOT_A_PLAYER");
+      if (game.status !== "active") throw new Error("GAME_NOT_ACTIVE");
+      const consent = { ...(game.broadcast_consent || {}), [req.user.uid]: req.body.enabled };
+      const both = consent[game.white_player_id] === true && consent[game.black_player_id] === true;
+      tx.update(ref, {
+        broadcast_consent: consent,
+        broadcast_enabled: both,
+        broadcast_updated_at: FieldValue.serverTimestamp()
+      });
+      return { both };
+    });
+    if (!result.both) {
+      io.to(broadcastRoom(gameId)).emit("broadcast:removed", { gameId, reason: "consent_changed" });
+      io.emit("broadcast:removed", { gameId, reason: "consent_changed" });
+    } else {
+      const card = await loadBroadcastCard(gameId);
+      if (card) io.emit("broadcast:available", card);
+    }
+    return res.json({ success: true, enabled: req.body.enabled, broadcastLive: result.both });
+  } catch (error) {
+    const code = error.message;
+    const status = code === "GAME_NOT_FOUND" ? 404 : code === "NOT_A_PLAYER" ? 403 : 409;
+    return fail(res, status, code || "Could not update broadcast consent.");
+  }
 });
 
 app.use((err, _req, res, _next) => {
