@@ -189,7 +189,7 @@ async function applyGameMove(uid, gameId, moveInput) {
       last_move_at: FieldValue.serverTimestamp()
     };
     if (finished) Object.assign(update, {
-      status: "finished", winner, result: winner || "draw",
+      status: "finished", broadcast_enabled: false, winner, result: winner || "draw",
       finished_at: FieldValue.serverTimestamp()
     });
     tx.update(ref, update);
@@ -407,7 +407,7 @@ io.on("connection", socket => {
         if (g.status !== "active") throw new Error("GAME_NOT_ACTIVE");
         const winner = g.white_player_id === uid ? "black" : g.black_player_id === uid ? "white" : null;
         if (!winner) throw new Error("NOT_A_PLAYER");
-        tx.update(ref, { status: "finished", winner, result: winner, termination: "resignation", finished_at: FieldValue.serverTimestamp() });
+        tx.update(ref, { status: "finished", broadcast_enabled: false, winner, result: winner, termination: "resignation", finished_at: FieldValue.serverTimestamp() });
         return { gameId: ref.id, status: "finished", winner };
       });
       await settleGame(result.gameId);
