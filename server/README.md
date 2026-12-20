@@ -27,6 +27,8 @@ All endpoints except `GET /health` and `GET /api/health` require:
 - `POST /api/matchmaking/join` — JSON: `{ "mode": "rapid", "timeControl": "10+0" }`
 - `POST /api/matchmaking/cancel`
 - `GET /api/games/:gameId` — includes the two public player profile names/ratings
+- `GET /api/broadcasts?search=username` — lists active matches only when both players have opted in
+- `POST /api/games/:gameId/broadcast` — JSON: `{ "enabled": true }` or `{ "enabled": false }`; only a player in that game may change their own consent
 - `GET /api/tournaments` — lists the latest 30 tournaments and registered players
 - `POST /api/tournaments` — JSON: `{ "name": "Weekend Swiss", "capacity": 16 }`
 - `POST /api/tournaments/:id/join`
@@ -42,6 +44,9 @@ Connect with `auth: { token: firebaseIdToken }`.
 - Client → server: `game:move` with `{ gameId, move: { from, to, promotion? } }`
 - Client → server: `game:resign` with `{ gameId }`
 - Server → room: `game:updated`
+- Client → server: `broadcast:join` with `{ gameId }` (spectator subscription; does not grant move permissions)
+- Client → server: `broadcast:leave` with `{ gameId }`
+- Server → spectator room: `broadcast:updated`; server-wide feed: `broadcast:available` and `broadcast:removed`
 
 Each request event supports an acknowledgement callback returning `{ ok, ... }`.
 
