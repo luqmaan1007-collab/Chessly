@@ -55,6 +55,15 @@ function elo(rating, opponent, score) {
   return Math.round(rating + 32 * (score - 1 / (1 + 10 ** ((opponent - rating) / 400))));
 }
 function playerRoom(id) { return `player:${id}`; }
+function clockSettings(timeControl) {
+  const [minutes, increment] = String(timeControl || "10+0").split("+").map(Number);
+  const baseMs = Math.max(1, Number.isFinite(minutes) ? minutes : 10) * 60_000;
+  return {
+    white_time_ms: baseMs, black_time_ms: baseMs,
+    clock_increment_ms: Math.max(0, Number.isFinite(increment) ? increment : 0) * 1_000,
+    clock_turn_started_at: Date.now()
+  };
+}
 
 app.get("/health", (_req, res) => res.json({
   ok: true, service: "chessly-backend", websocket: true, started_at: SERVER_STARTED_AT, timestamp: new Date().toISOString()
@@ -106,6 +115,7 @@ app.post("/api/matchmaking/join", requireAuth, async (req, res) => {
         status: "active",
         mode, time_control: timeControl,
         fen: new Chess().fen(), moves: [], turn: "w",
+        ...clockSettings(timeControl),
         created_at: FieldValue.serverTimestamp(),
         rating_applied: false
       });
@@ -169,35 +179,62 @@ async function applyGameMove(uid, gameId, moveInput) {
     if (game.status !== "active") throw new Error("GAME_NOT_ACTIVE");
     const side = game.white_player_id === uid ? "w" : game.black_player_id === uid ? "b" : null;
     if (!side) throw new Error("NOT_A_PLAYER");
+    const now = Date.now();
+    const settings = clockSettings(game.time_control || "10+0");
+    const whiteTime = Number.isFinite(Number(game.white_time_ms)) ? Number(game.white_time_ms) : settings.white_time_ms;
+    const blackTime = Number.isFinite(Number(game.black_time_ms)) ? Number(game.black_time_ms) : settings.black_time_ms;
+    const startedAt = Number(game.clock_turn_started_at) || now;
+    const elapsed = Math.max(0, now - startedAt);
+    const movingTime = (side === "w" ? whiteTime : blackTime) - elapsed;
+    const increment = Number(game.clock_increment_ms) || settings.clock_increment_ms;
+    if (movingTime <= 0) {
+      const winner = side === "w" ? "black" : "white";
+      tx.update(ref, {
+        [side === "w" ? "white_time_ms" : "black_time_ms"]: 0,
+        status: "finished", winner, result: winner, termination: "timeout",
+        finished_at: FieldValue.serverTimestamp()
+      });
+      return {
+        gameId, fen: game.fen, status: "finished", winner, termination: "timeout",
+        whiteTimeMs: side === "w" ? 0 : whiteTime,
+        blackTimeMs: side === "b" ? 0 : blackTime,
+        clockTurnStartedAt: now, clockServerNow: now
+      };
+    }
     const chess = new Chess(game.fen || new Chess().fen());
     if (chess.turn() !== side) throw new Error("NOT_YOUR_TURN");
-    const moveSpec = {
-      from: safeText(moveInput?.from, 2),
-      to: safeText(moveInput?.to, 2)
-    };
+    const moveSpec = { from: safeText(moveInput?.from, 2), to: safeText(moveInput?.to, 2) };
     if (moveInput?.promotion) moveSpec.promotion = safeText(moveInput.promotion, 1);
     const move = chess.move(moveSpec);
     if (!move) throw new Error("ILLEGAL_MOVE");
     const moves = [...(Array.isArray(game.moves) ? game.moves : []), {
       from: move.from, to: move.to, san: move.san, promotion: move.promotion || null,
-      by: uid, at: Date.now()
+      by: uid, at: now
     }];
     const finished = chess.isGameOver();
-    let winner = null;
-    if (chess.isCheckmate()) winner = side === "w" ? "white" : "black";
+    const winner = chess.isCheckmate() ? (side === "w" ? "white" : "black") : null;
+    const nextWhite = side === "w" ? movingTime + increment : whiteTime;
+    const nextBlack = side === "b" ? movingTime + increment : blackTime;
     const update = {
       fen: chess.fen(), moves, turn: chess.turn(),
+      white_time_ms: nextWhite, black_time_ms: nextBlack,
+      clock_increment_ms: increment, clock_turn_started_at: now,
       last_move_at: FieldValue.serverTimestamp()
     };
     if (finished) Object.assign(update, {
       status: "finished", winner, result: winner || "draw",
+      termination: chess.isCheckmate() ? "checkmate" : "draw",
       finished_at: FieldValue.serverTimestamp()
     });
     tx.update(ref, update);
-    return { gameId, fen: chess.fen(), move: moves[moves.length - 1], status: finished ? "finished" : "active", winner, turn: chess.turn() };
+    return {
+      gameId, fen: chess.fen(), move: moves[moves.length - 1],
+      status: finished ? "finished" : "active", winner, turn: chess.turn(),
+      whiteTimeMs: nextWhite, blackTimeMs: nextBlack,
+      clockTurnStartedAt: now, clockServerNow: now
+    };
   });
 }
-
 async function settleTournamentGame(gameId) {
   const gameRef = db.collection("multiplayer_games").doc(gameId);
   await db.runTransaction(async tx => {
@@ -267,6 +304,7 @@ async function settleTournamentGame(gameId) {
             black_player_id: aIsWhite ? bId : aId,
             status: "active", mode: "tournament", time_control: "10+0",
             fen: new Chess().fen(), moves: [], turn: "w",
+            ...clockSettings("10+0"),
             tournament_id: tournamentRef.id, tournament_match_id: pairingId,
             created_at: FieldValue.serverTimestamp(), rating_applied: false
           });
@@ -490,6 +528,7 @@ app.post("/api/tournaments/:id/start", requireAuth, async (req, res) => {
             black_player_id: aIsWhite ? b.uid : a.uid,
             status: "active", mode: "tournament", time_control: "10+0",
             fen: new Chess().fen(), moves: [], turn: "w",
+            ...clockSettings("10+0"),
             tournament_id: ref.id, tournament_match_id: pairingId,
             created_at: FieldValue.serverTimestamp(), rating_applied: false
           });
