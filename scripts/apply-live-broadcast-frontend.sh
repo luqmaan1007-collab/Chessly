@@ -19,7 +19,7 @@ import sys
 
 p = Path(sys.argv[1])
 s = p.read_text()
-
+if "Chessly consent-gated live match broadcasts" in s:\n    print("Live broadcast frontend patch is already installed.")\n    raise SystemExit(0)\n
 backend = "const backendUrl=()=>String(localStorage.luqbrBackendUrl||'').trim().replace(/\\/$/,'');"
 socket = "window.io(backendUrl(),{transports:['websocket','polling'],auth:{token},reconnection:true})"
 game = "G.net={server:true,gameId,localWhite:white,opponentUid:oppUid}"
