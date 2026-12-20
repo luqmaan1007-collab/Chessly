@@ -341,7 +341,7 @@ async function settleGame(gameId) {
 }
 
 
-const broadcastRoom = id => \`broadcast:\${id}\`;
+const broadcastRoom = id => `broadcast:${id}`;
 function broadcastConsent(game) {
   const consent = game.broadcast_consent || {};
   return Boolean(game.status === "active" && game.broadcast_enabled === true &&
