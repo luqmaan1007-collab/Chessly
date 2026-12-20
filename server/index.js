@@ -350,6 +350,45 @@ io.on("connection", socket => {
       ack({ ok: false, error: error.message || "Move rejected." });
     }
   });
+  socket.on("game:draw-offer", async ({ gameId } = {}, ack = () => {}) => {
+    try {
+      const ref = db.collection("multiplayer_games").doc(safeText(gameId, 100));
+      const result = await db.runTransaction(async tx => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) throw new Error("GAME_NOT_FOUND");
+        const g = snap.data();
+        if (g.status !== "active") throw new Error("GAME_NOT_ACTIVE");
+        if (![g.white_player_id, g.black_player_id].includes(uid)) throw new Error("NOT_A_PLAYER");
+        if (g.draw_offer_by && g.draw_offer_by !== uid) throw new Error("DRAW_OFFER_PENDING");
+        tx.update(ref, { draw_offer_by: uid, draw_offer_at: FieldValue.serverTimestamp() });
+        return { gameId: ref.id, status: "active", drawOfferBy: uid, type: "draw-offer" };
+      });
+      io.to(`game:${result.gameId}`).emit("game:updated", result);
+      ack({ ok: true, ...result });
+    } catch (error) { ack({ ok: false, error: error.message || "Could not offer draw." }); }
+  });
+  socket.on("game:draw-respond", async ({ gameId, accept } = {}, ack = () => {}) => {
+    try {
+      const ref = db.collection("multiplayer_games").doc(safeText(gameId, 100));
+      const result = await db.runTransaction(async tx => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) throw new Error("GAME_NOT_FOUND");
+        const g = snap.data();
+        if (g.status !== "active") throw new Error("GAME_NOT_ACTIVE");
+        if (![g.white_player_id, g.black_player_id].includes(uid)) throw new Error("NOT_A_PLAYER");
+        if (!g.draw_offer_by || g.draw_offer_by === uid) throw new Error("NO_OPPONENT_DRAW_OFFER");
+        if (accept) {
+          tx.update(ref, { status: "finished", winner: null, result: "draw", termination: "agreed_draw", draw_offer_by: null, finished_at: FieldValue.serverTimestamp() });
+          return { gameId: ref.id, status: "finished", winner: null, result: "draw", termination: "agreed_draw" };
+        }
+        tx.update(ref, { draw_offer_by: null, draw_offer_at: null });
+        return { gameId: ref.id, status: "active", drawOfferBy: null, type: "draw-declined" };
+      });
+      if (result.status === "finished") await settleGame(result.gameId);
+      io.to(`game:${result.gameId}`).emit("game:updated", result);
+      ack({ ok: true, ...result });
+    } catch (error) { ack({ ok: false, error: error.message || "Could not respond to draw offer." }); }
+  });
   socket.on("game:resign", async ({ gameId } = {}, ack = () => {}) => {
     try {
       const ref = db.collection("multiplayer_games").doc(safeText(gameId, 100));
