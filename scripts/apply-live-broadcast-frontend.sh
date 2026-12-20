@@ -112,7 +112,7 @@ helper = r"""
       const cards = data.broadcasts || [];
       cards.forEach(c=>cache.set(c.gameId,c));
       if (!cards.length) { host.innerHTML = '<p style="color:#9eaaa0;padding:14px">No public live matches right now. A match appears only when both players allow broadcasting.</p>'; return; }
-      host.innerHTML = cards.map(c=>'<article style="padding:14px;margin:10px 0;border:1px solid #34463a;border-radius:14px;background:#18231c"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+esc(c.whitePlayer?.name)+' vs '+esc(c.blackPlayer?.name)+'</b><span style="color:#76e39b">● LIVE</span></div><p style="color:#aab8ad;margin:7px 0">'+esc(c.mode)+' · '+esc(c.timeControl)+'</p><button onclick="window.__chesslyWatchBroadcast('+JSON.stringify(c.gameId)+')" style="padding:10px 15px;border:0;border-radius:9px;background:#4b9b68;color:white;font-weight:700">Watch match</button></article>').join('');
+      host.innerHTML = cards.map(c=>'<article style="padding:14px;margin:10px 0;border:1px solid #34463a;border-radius:14px;background:#18231c"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+esc(c.whitePlayer?.name)+' vs '+esc(c.blackPlayer?.name)+'</b><span style="color:#76e39b">● LIVE</span></div><p style="color:#aab8ad;margin:7px 0">'+esc(c.mode)+' · '+esc(c.timeControl)+'</p><button onclick="window.__chesslyWatchBroadcast(\\''+esc(c.gameId)+'\\')" style="padding:10px 15px;border:0;border-radius:9px;background:#4b9b68;color:white;font-weight:700">Watch match</button></article>').join('');
     } catch (e) { host.innerHTML = '<p style="color:#ffb4a9;padding:12px">'+esc(e.message)+'</p>'; }
   };
   window.__chesslyAttachBroadcastSocket = socket => {
